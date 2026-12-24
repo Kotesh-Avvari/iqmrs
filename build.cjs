@@ -17,6 +17,6 @@ const page = `<!doctype html>
 <div id="app"></div><dialog id="overlay"></dialog><div id="toast" role="status"></div>
 <noscript>Enable JavaScript to run the IQMRS simulation.</noscript>
 <script>${code}</script>
-<!--\n${read('assets/inter-license.txt')}\n${read('assets/lucide-license.txt')}\n-->
+<!--\n${readFileSync('LICENSE', 'utf8')}\n${read('assets/inter-license.txt')}\n${read('assets/lucide-license.txt')}\n-->
 </body></html>`;
 writeFileSync('index.html', page);

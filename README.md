@@ -59,4 +59,6 @@ The browser test uses a new profile and simulated records. Set the environment v
 | `index.html` | Generated standalone demo, committed for easy download |
 | `tests/` | Engine and browser acceptance tests |
 
-Inter uses the [SIL Open Font License](app/assets/inter-license.txt). The selected Lucide icons use the [included licenses](app/assets/lucide-license.txt).
+## License
+
+IQMRS uses the [MIT License](LICENSE). Inter uses the [SIL Open Font License](app/assets/inter-license.txt). The selected Lucide icons use the [included licenses](app/assets/lucide-license.txt). The standalone HTML includes all three notices.
