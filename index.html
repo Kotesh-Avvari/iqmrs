@@ -1532,6 +1532,8 @@ details[open] summary svg {
     gap: 5px;
   }
 }
+
+.demo { white-space: nowrap; }
 </style></head><body>
 <div id="app"></div><dialog id="overlay"></dialog><div id="toast" role="status"></div>
 <noscript>Enable JavaScript to run the IQMRS simulation.</noscript>
@@ -2351,7 +2353,7 @@ function header() {
   return `<header><div class="wrap top">
   <button class="brand" data-action="home"><svg width="35" height="36" viewBox="0 0 38 38" fill="none"><path d="M5 23V11L19 3L33 11V27L19 35L10 30" stroke="#6ccaff" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 21H11L16 13L21 26L25 18H35" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/></svg>IQMRS</button>
   <nav>${nav.map(([id, ico, label]) => `<button data-action="${id}" class="${id === (page === 'detail' ? 'cases' : page) ? 'active' : ''}">${icon(ico, 18)}${label}${id === 'cases' ? `<b>${openCases().length}</b>` : ''}</button>`).join('')}</nav>
-  <div class="tools"><button class="demo" data-action="guide"><i></i>Demo mode</button>
+  <div class="tools"><button class="demo" data-action="guide"><i></i>Offline demo</button>
   ${button('guide', '', 'icon', 'CircleHelp', 'aria-label="Demo guide" title="Demo guide"')}
   ${run ? '' : button('reset', '', 'icon', 'RotateCcw', 'aria-label="Reset demo" title="Reset demo"')}
   <div class="avatar" title="Quality engineer · demo role">QE</div></div></div></header>`;
@@ -2743,7 +2745,7 @@ function render(scroll = false) {
   el('toast').classList.remove('show');
   app.innerHTML =
     header() +
-    `<main class="wrap">${simulatorPanel()}${{ home, cases: listCases, detail, library }[page]()}<footer>${icon('FlaskConical', 15)} Simulation only. All inspection data and approvals are illustrative. No emails are sent. ${temporary ? 'Session storage unavailable.' : ''}</footer></main>`;
+    `<main class="wrap">${simulatorPanel()}${{ home, cases: listCases, detail, library }[page]()}<footer>${icon('FlaskConical', 15)} Offline edition. For sign-in, saved cases and Gmail, launch IQMRS 2.0 from the README. This file sends no email. ${temporary ? 'Session storage unavailable.' : ''}</footer></main>`;
   document.title = app.querySelector('h1').innerText + ' · IQMRS';
   if (scroll) window.scrollTo(0, 0);
 }

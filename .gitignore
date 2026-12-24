@@ -16,3 +16,7 @@ plc-local/
 *.key
 *.pfx
 *.p12
+/target/
+/dist/
+/var/
+*.sqlite*

@@ -1526,3 +1526,5 @@ details[open] summary svg {
     gap: 5px;
   }
 }
+
+.demo { white-space: nowrap; }

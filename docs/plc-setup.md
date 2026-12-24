@@ -1,5 +1,7 @@
 # Connecting IQMRS to a PLC
 
+The Rust rehearsal uses its own simulator. These instructions cover the separate Python counter monitor and its optional offline-edition view. Plant readings never trigger rehearsal emails.
+
 **Pilot scope** — one station, two read-only counters, a local dashboard and no machine commands.
 
 The original `index.html` is a self-contained demonstration. It always shows simulated data. For a machine connection, run the **station monitor** in the [plc folder](../plc) on an approved computer at the plant. It reads the counters through **OPC UA**, an industrial data interface. A PLC can provide that interface directly, or an existing plant gateway can provide it on the PLC's behalf.
@@ -29,7 +31,7 @@ An operator only needs normal access to the machine display. The controller inve
 
 ## 2. Practice run
 
-For a standalone rehearsal, [use the built-in simulator](../README.md#run-the-plc-simulator). To show the Python counter source feeding IQMRS, continue below.
+For a standalone rehearsal, [use the built-in simulator](original-readme.md#run-the-plc-simulator). To show the Python counter source feeding IQMRS, continue below.
 
 This step needs Python 3.12 and the repository files. The practice run generates both counters on your computer. It never connects to a PLC. It does not require an OPC UA package.
 
@@ -44,7 +46,7 @@ This step needs Python 3.12 and the repository files. The practice run generates
 
 3. Keep the terminal open. On that same computer, open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Check for **Simulated counters** at the top.
 4. After about four seconds the first completed window shows 2 rejects in 400 inspections, or **0.50%**. The next window shows 16 in 400, or **4.00%**, and turns critical. The exercise repeats.
-5. To demonstrate escalation and investigation, select **Open IQMRS dashboard with this simulator** or open [the main dashboard](http://127.0.0.1:8765/iqmrs). Check for **Python PLC simulator**, then select **Start simulator**. The dashboard waits for a new normal window and a spike before pausing on the incident. Follow [the README walkthrough](../README.md#present-the-incident). This route is disabled when using `--config` with the plant reader.
+5. To demonstrate escalation and investigation, select **Open IQMRS dashboard with this simulator** or open [the offline-edition dashboard](http://127.0.0.1:8765/iqmrs). Check for **Python PLC simulator**, then select **Start simulator**. The dashboard waits for a new normal window and a spike before pausing on the incident. Follow [the README walkthrough](original-readme.md#present-the-incident). This route is disabled when using `--config` with the plant reader.
 6. Press **Ctrl+C** in the terminal to stop. If the port is occupied, add `--port 8766` and use the address printed by the program.
 
 ![Simulated station monitor showing two completed inspection windows](plc-monitor.png)

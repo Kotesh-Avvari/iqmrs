@@ -1,4 +1,4 @@
-"""Optional browser acceptance test. Run against a local build served on port 3000."""
+"""Optional browser acceptance test. Run against a local build served on port 3200."""
 from email import policy
 from email.parser import BytesParser
 import os
@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 def run(p):
     p.set_default_timeout(3000)
-    p.goto(os.getenv("DEMO_URL", "http://127.0.0.1:3000/"))
+    p.goto(os.getenv("DEMO_URL", "http://127.0.0.1:3200/"))
     p.evaluate("document.fonts.ready")
     def click(a):
         p.locator(f'[data-action="{a}"]').first.click()

@@ -1,0 +1,119 @@
+[
+  {
+    "name": "Leak test",
+    "defect": "Excessive leakage",
+    "base": 0.5,
+    "code": "LT",
+    "question": "Does the known-good reference pass the leak test?",
+    "instruction": "Check the station record for the controlled reference part. A failed reference points to the test system.",
+    "paths": [
+      [
+        "Pass",
+        "Product",
+        "A worn guide pinches the O-ring during seating",
+        "Look for matching cuts on the O-ring and a burr on the guide. Verify the damage mechanism in a controlled trial.",
+        "Reference passed. The guide burr lined up with a cut in the seal. A controlled comparison reproduced the cut only with the worn guide.",
+        "Replace the worn guide under the approved work instruction. Add a guide condition check at changeover.",
+        "Inspect trial seals for cuts and verify seating against the drawing."
+      ],
+      [
+        "Fail",
+        "Equipment",
+        "A worn fixture seal causes a false leak reading",
+        "Check the fixture integrity report and compare the reference result on a verified fixture.",
+        "The reference failed on fixture A and passed on B. A fixture isolation test located leakage at the worn seal.",
+        "Service the fixture seal under the approved maintenance procedure. Verify the fixture before reuse.",
+        "Repeat the fixture integrity check and confirm the leak reading meets the approved limit."
+      ]
+    ],
+    "key": "leak",
+    "options": [
+      [
+        "Fit a qualified spare guide assembly and add a wear check to changeover.",
+        "Compare seal seating on the spare guide with the drawing and inspect the trial seals for cuts."
+      ],
+      [
+        "Route checks to a qualified spare fixture pending repair and requalification of the suspect fixture.",
+        "Verify agreement on the approved reference set before using the spare fixture."
+      ]
+    ]
+  },
+  {
+    "name": "Torque check",
+    "defect": "Torque out of range",
+    "base": 0.6,
+    "code": "TQ",
+    "question": "Does the driver pass the reference check?",
+    "instruction": "Consult the torque master record for this driver and product recipe.",
+    "paths": [
+      [
+        "Pass",
+        "Assembly",
+        "A misaligned nest causes cross-threading",
+        "Compare seating and thread marks with the fixture alignment report.",
+        "The driver passed. An offset nest reproduced the thread marks in the trial. An aligned nest eliminated the interference.",
+        "Correct the nest alignment using the approved setup sheet. Add seating verification.",
+        "Inspect for thread damage and compare the torque-angle traces with the approved envelope."
+      ],
+      [
+        "Fail",
+        "Tooling",
+        "Driver calibration has drifted",
+        "Review the reference analyzer certification and repeatability records.",
+        "The certified analyzer confirmed repeatable bias on one driver. A substitute driver measured within tolerance.",
+        "Remove the affected driver from use and route it for approved calibration.",
+        "Check the calibration record and verify the driver over its approved range."
+      ]
+    ],
+    "key": "torque",
+    "options": [
+      [
+        "Use a qualified spare nest and send the original for realignment.",
+        "Verify the spare nest against its datum and compare trial torque traces with the approved envelope."
+      ],
+      [
+        "Use an approved calibrated spare driver while Maintenance services the original.",
+        "Check the spare driver against the certified torque master at the approved settings."
+      ]
+    ]
+  },
+  {
+    "name": "Press fit",
+    "defect": "Insertion force out of range",
+    "base": 0.4,
+    "code": "PF",
+    "question": "Does the reference assembly meet the force profile?",
+    "instruction": "Compare the reference trace with the approved force versus displacement envelope.",
+    "paths": [
+      [
+        "Pass",
+        "Material",
+        "Oversized bushings increase insertion force",
+        "Review dimensional measurements across the affected and comparison lots.",
+        "Reference passed. Dimensional checks found oversized bushings. Controlled trials reproduced high force only with those bushings.",
+        "Contain the suspect lot, request supplier action and verify replacement stock against the drawing.",
+        "Verify incoming dimensions and insertion depth against the approved drawing."
+      ],
+      [
+        "Fail",
+        "Equipment",
+        "A worn locator offsets the press tool",
+        "Check alignment and locator wear against the approved fixture criteria.",
+        "Reference failed. The fixture report confirmed locator wear beyond tolerance. A controlled swap restored alignment.",
+        "Restore the locator under the maintenance procedure. Add a wear check to the setup sheet.",
+        "Verify locator alignment and review the reference force profile."
+      ]
+    ],
+    "key": "press",
+    "options": [
+      [
+        "Use a different approved lot after dimensional review and quarantine the suspect lot.",
+        "Verify fit and review force traces against the approved profile."
+      ],
+      [
+        "Qualify a spare tooling set and schedule locator replacement on the original.",
+        "Verify the tooling datum and review the reference assembly trace."
+      ]
+    ]
+  }
+]

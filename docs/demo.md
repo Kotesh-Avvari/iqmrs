@@ -1,50 +1,49 @@
-# Three-minute management demo
+# Three-minute management walkthrough
 
-Before the meeting, open **index.html**, select **PLC simulator** and leave it on **Ready**. Keep [the alert screenshot](plc-dashboard.png) available as a fallback. The [README](../README.md#use-the-python-simulator-with-the-main-dashboard) also explains how to show the Python counter source in a second window.
+Sign in as Administrator in IQMRS 2.0. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
 
-## 0:00–0:35 · Find the hidden spike
+## 0:00–0:30 · Show who responds
 
-> We lose time deciding who should respond and where the investigation should begin. Watch the leak test on Line 01. What would we miss if we only watched the plant average?
+In **Admin → Routing**, select LT-01 and point out the owner, specialist and escalation manager. Compare TQ-02 to show how a different failure and line select a different team. If using the private inbox, **Send test** shows the result under **Delivery log**.
 
-Select **Start simulator**. Show zero open incidents, then 2 rejects in 400 inspections. After about eight seconds the blue trace crosses the 2% critical limit. Open **Email preview** on the priority incident and leave it open.
+![Routing](workflow/routing.png)
 
-> This station has just gone from 2 rejects to 16 in the same sample size. That’s 4%, eight times its baseline. IQMRS opened one case and attached the leak-test failure tree.
+## 0:30–1:00 · Run the PLC simulator
 
-## 0:35–1:05 · Show accountability
+In **Overview**, select **Line 01 · Leak test · LT-01**. Start the simulator. The first window has two rejects in 400. The next has sixteen. Point out that 4% is eight times the 0.50% baseline and twice the critical threshold.
 
-Point out the recipients and failure-tree attachment. Ten seconds after the alert, the Quality manager joins Cc if the team has yet to acknowledge. The history shows the escalation. The demo sends no email.
+![Normal inspection window](workflow/monitor.png)
 
-![Simulated escalation showing the Quality manager on Cc](plc-escalation.png)
+![Critical inspection window](workflow/spike.png)
 
-Close the preview, select **Open incident**, choose an owner and select **Acknowledge**. Under containment, choose **Use example** and **Start investigation**.
+Click **Email** immediately. The line supervisor and leak specialist receive the initial alert with an attached failure tree. Leave the thread open until the manager appears on Cc. The ten-second training timer runs on the server.
 
-## 1:05–1:55 · Test a possible cause
+![Initial alert](workflow/alert-mail.png)
 
-Choose **Pass** and **Use example**. The known-good reference passed. A cut on the O-ring matches the guide burr. A controlled comparison reproduces it only with that guide. Point out where someone can enter a new cause instead.
+![Escalation](workflow/escalation.png)
 
-![Failure tree with a simulated comparison](failure-tree.png)
+## 1:00–1:50 · Establish ownership and investigate
 
-Choose **Confirm cause**. Switch between the alternative and suggested actions to show that the check changes too. Select **Suggested action** and **Review validation plan**.
+Close the email, select **Open incident**, assign the owner and **Acknowledge**. Select **Use example** to record a hold, then **Start investigation**.
 
-## 1:55–2:35 · Protect the closure decision
+![Containment record](workflow/contain.png)
 
-Choose **Use example**. Show the four checks, 200 trial inspections and 200 follow-up inspections with zero rejects in both. These values only demonstrate the workflow. Choose **Evaluate results**.
+Select **Listen** for spoken guidance or **Guide** for text. Return to **Diagram**. The known-good reference passed in this example. Choose **Pass** and **Use example**. A matching burr and seal cut suggest a worn guide. A controlled comparison supports the cause. Select **Confirm cause**. For an unfamiliar failure use **Record a new cause**.
 
-At **Quality review**, choose **Use example**, read the lesson, check the approval box and select **Approve & close**. Explain that a real release still follows the site's controlled process.
+![Failure tree](workflow/cause.png)
 
-If someone asks what happens when a fix fails, change one trial reject count to 1 before evaluation on a second run. The record returns to investigation and retains the failed attempt.
+## 1:50–2:35 · Verify the action
 
-## 2:35–3:00 · Make the decision concrete
+Compare the alternative action with the suggested action. Return to **Suggested action** and select **Review validation plan**. Select **Use example** and show the four checks and both 200-unit samples. **Evaluate results** advances the case. For a second run enter one trial reject to show how the failed attempt returns to investigation.
 
-Open **Knowledge base** and expand **KB-0045**. Point out the cause, evidence, action, verification and approver. Select **Export library** before leaving the simulator to keep a copy.
+![Corrective action](workflow/action.png)
 
-![Approved demo lesson](approved-lesson.png)
+![Validation](workflow/validation.png)
 
-> Can we name a sponsor and five part-time representatives to test this at one station? We will come back in six weeks with measured response times, missed alerts and the evidence behind each closure.
+## 2:35–3:00 · Close the case
 
-The proposed staffing and decision criteria are in the [pilot plan](pilot.md).
+At **Quality review** use the example, read the lesson, tick the approval box and select **Approve & close**. Open **Knowledge base** to retrieve it. A later leak case will display it under related lessons.
 
+![Closure and reusable lesson](workflow/closure.png)
 
-## Matching the original slides
-
-The original [dashboard screenshot](overview.png) shows the manual example with 48 rejects in 1,200 inspections. Both examples show a 4.00% rate at the same checkpoint. To match those exact counts, open **index.html**, stay in manual mode and use **Reset demo**. Open **INC-0045** and select **Advance 10 min** for escalation. The investigation steps are the same.
+Ask management to sponsor the [six-week pilot](pilot.md) at one checkpoint. Compare acknowledgement time, time to confirm the cause, missed alerts and closure evidence against the current process. This rehearsal establishes workflow behavior. The pilot must establish the operational benefit.

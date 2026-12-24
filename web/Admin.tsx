@@ -1,0 +1,221 @@
+import { useState } from 'react';
+import { Send, ShieldCheck, ChevronRight, Check, Mail, ExternalLink } from 'lucide-react';
+import { type Command, type Data, inc, line, time } from './domain';
+import { Heading, Status, Modal, MailView } from './ui';
+export function Admin({
+  data,
+  command,
+  notify,
+}: {
+  data: Data;
+  command: Command;
+  notify: (s: string) => void;
+}) {
+  const [index, pick] = useState(0),
+    [tab, set] = useState('Routing'),
+    [job, show] = useState<number>(),
+    [q, search] = useState('');
+  const { stations, jobs, revision, audit } = data.plant;
+  const station = stations[index],
+    mode = data.modes[station.mode];
+  const [rule, change] = useState(station.rule),
+    [version, stamp] = useState(revision);
+  const dirty = JSON.stringify(rule) !== JSON.stringify(station.rule);
+  const [busy, wait] = useState(false);
+  function select(i: number) {
+    if (dirty && !confirm('Discard unsaved changes to this route?')) return;
+    pick(i);
+    change(stations[i].rule);
+    stamp(revision);
+  }
+  const perform = async (op: string) => {
+    if (
+      rule.enabled &&
+      !confirm(
+        op === 'test'
+          ? 'Email a routing test to all saved contacts, including the manager?'
+          : 'Enable real Gmail delivery for new incidents at this checkpoint?',
+      )
+    )
+      return;
+    wait(true);
+    try {
+      await command({ op, station: index, rule, revision: version });
+      if (op === 'route') {
+        stamp(version + 1);
+        notify('Route saved for new incidents at ' + station.id);
+      } else set('Delivery log');
+    } catch {
+    } finally {
+      wait(false);
+    }
+  };
+  const filtered = [...jobs]
+    .reverse()
+    .filter((j) => [j.subject, j.status, j.to, j.cc].join(' ').toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <Heading
+        name="Administration"
+        sub="Assign contacts by line and failure mode. Track every notification."
+        actions={
+          <div className="switch">
+            {['Routing', 'Delivery log', 'Changes'].map((t) => (
+              <button key={t} aria-pressed={t === tab} onClick={() => set(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        }
+      />
+      {tab === 'Routing' ? (
+        <div className="admin">
+          <aside className="directory">
+            {stations.map((s, i) => (
+              <button key={i} onClick={() => select(i)} aria-pressed={i === index}>
+                <code>{s.id}</code>
+                <span>
+                  {line(s.line)} · {data.modes[s.mode].name}
+                </span>
+                {s.rule.enabled ? <Mail /> : <ChevronRight />}
+              </button>
+            ))}
+          </aside>
+          <div className="paper">
+            <div className="between">
+              <h2>{mode.defect}</h2>
+              <code>{station.id}</code>
+            </div>
+            <p>
+              {line(station.line)} · {mode.name} · Applies to new incidents
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                perform('route');
+              }}
+            >
+              {(['to', 'cc', 'manager'] as const).map((k, i) => (
+                <label key={k}>
+                  {
+                    [
+                      'Line owner · To',
+                      'Failure specialists · Cc',
+                      'Escalation manager · added when overdue',
+                    ][i]
+                  }
+                  <input
+                    type="text"
+                    value={rule[k]}
+                    onChange={(e) => change({ ...rule, [k]: e.target.value })}
+                    required={k !== 'cc'}
+                  />
+                </label>
+              ))}
+              <small>
+                Separate addresses with commas. Critical alerts escalate after {data.delay} seconds. Warnings
+                allow {Math.floor(data.delay * 1.5)} seconds.
+              </small>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={rule.enabled}
+                  disabled={!data.sender && !rule.enabled}
+                  onChange={(e) => change({ ...rule, enabled: e.target.checked })}
+                />
+                Send real notifications with Gmail
+              </label>
+              <p className="fine">
+                {data.sender
+                  ? 'Approved sender · ' + data.sender
+                  : 'Gmail is not connected. Set up the sender on this server to enable this option.'}
+              </p>
+              <div className="row end">
+                <button type="button" disabled={busy || dirty} onClick={() => perform('test')}>
+                  <Send />
+                  Send test
+                </button>
+                <button className="solid" disabled={!dirty || busy}>
+                  <Check />
+                  Save route
+                </button>
+              </div>
+            </form>
+          </div>
+          <aside className="support">
+            <ShieldCheck />
+            <h3>Delivery settings</h3>
+            <p>
+              {data.sender
+                ? 'Only addresses on the approved list can receive Gmail messages.'
+                : 'Set up a dedicated Gmail or Workspace sender with two-step verification and an app password.'}
+            </p>
+            <details>
+              <summary>Gmail setup</summary>
+              <p>
+                On the host computer, stop IQMRS and run <code>python setup_gmail.py</code> from the project
+                directory. Enter the sender, approved addresses and Google app password. Restart the server.
+              </p>
+              <a href="https://support.google.com/accounts/answer/185833" target="_blank" rel="noreferrer">
+                Google app passwords <ExternalLink />
+              </a>
+            </details>
+            <h3>{data.sandbox}</h3>
+            <p>
+              Routes with Gmail off stay local. A test includes the escalation manager. Existing cases retain
+              the original route.
+            </p>
+            <p>
+              Each case sends an alert, an overdue escalation if needed, an acknowledgement, updates for
+              failed checks and closure.
+            </p>
+          </aside>
+        </div>
+      ) : tab === 'Delivery log' ? (
+        <>
+          <input
+            className="filter"
+            type="search"
+            placeholder="Search recipients, event or status"
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+          {filtered.map((j) => (
+            <button className="entry" key={j.id} onClick={() => show(j.id)}>
+              <code>{j.station}</code>
+              <span>
+                <b>{j.event}</b>
+                <small>
+                  {j.case ? inc(j.case) : 'Test'} · {time(j.at)} · {j.transport}
+                </small>
+              </span>
+              <span>{j.to}</span>
+              <Status text={j.status} />
+              <ChevronRight />
+            </button>
+          ))}
+          {!filtered.length && <p>No matching messages. Send a test from Routing.</p>}
+        </>
+      ) : (
+        <>
+          {[...audit].reverse().map((a, i) => (
+            <div className="entry" key={i}>
+              <code>{a.station}</code>
+              <span>{new Date(a.at * 1000).toLocaleString()}</span>
+              <span>
+                {a.rule.to} · {a.rule.cc} · {a.rule.manager}
+              </span>
+              <b>{a.rule.enabled ? 'Gmail' : 'Local'}</b>
+            </div>
+          ))}
+          {!audit.length && <p>No routes have been changed.</p>}
+        </>
+      )}
+      {job !== undefined && (
+        <Modal title="Delivery details" close={() => show(undefined)}>
+          <MailView jobs={[jobs[job]]} command={command} admin notify={notify} />
+        </Modal>
+      )}
+    </>
+  );
+}
