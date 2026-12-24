@@ -1,0 +1,19 @@
+{
+  "station": "Line 01 / Leak test",
+  "endpoint": "opc.tcp://quality-gateway.example.invalid:4840/quality/",
+  "inspected_node": "ns=2;s=Quality.LT01.FirstPassTotal",
+  "rejected_node": "ns=2;s=Quality.LT01.FirstPassRejected",
+  "client_uri": "urn:example:iqmrs:pilot",
+  "client_cert": "client.der",
+  "client_key": "client.pem",
+  "server_cert": "server.der",
+  "username": "quality_reader",
+  "poll_seconds": 5,
+  "window_seconds": 300,
+  "max_age_seconds": 15,
+  "max_skew_seconds": 2,
+  "max_delta": 100,
+  "minimum_inspections": 100,
+  "baseline_percent": 0.5,
+  "critical_percent": 2.0
+}

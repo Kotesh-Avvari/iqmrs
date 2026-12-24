@@ -8,3 +8,11 @@ __pycache__/
 INC-*.json
 lessons.json
 .DS_Store
+.venv/
+plc-local/
+*.local.json
+*.der
+*.pem
+*.key
+*.pfx
+*.p12

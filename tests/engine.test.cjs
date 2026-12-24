@@ -142,3 +142,10 @@ test('verified alternative creates one reusable record after explicit sign-off',
   assert.throws(() => q.progress(d, c, signoff));
   assert.notEqual(q.simulate(d, c.station, 100, 9).id, c.id);
 });
+
+test('the station monitor can use a site threshold without changing the offline demo', () => {
+  const sample = { n: 1000, r: 20 };
+  assert.equal(q.level(q.modes.leak, sample, 3), 'Warning');
+  assert.equal(q.level(q.modes.leak, sample, 2), 'Critical');
+  assert.equal(q.level(q.modes.leak, sample), 'Critical');
+});

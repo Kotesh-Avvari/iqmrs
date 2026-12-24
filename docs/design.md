@@ -2,6 +2,8 @@
 
 ## Scope
 
+This page describes the offline incident demonstration. See the [PLC manual](plc-setup.md) for the separate single-station reader and its configurable sample limits.
+
 The offline app models four lines with three checkpoints each. Each station has one example failure mode. A station ID maps to a line, failure mode and baseline. Each observation records a sample end time, first-pass inspection count and rejection count. The seed includes 12 samples per station at 30-minute intervals. Rates use the count of inspections at that checkpoint. The overall rate weights each checkpoint by inspection volume. It does not estimate the share of unique products scrapped.
 
 The simulation clock advances on demand, including 30 minutes when a new sample runs or a validation passes. Other stations receive ordinary synthetic samples during those updates. A successful validation records the follow-up count at the affected station. The timeline records the simulated time at each step. It does not measure actual meeting or investigation duration.

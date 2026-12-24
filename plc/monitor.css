@@ -1,0 +1,81 @@
+.top {
+  gap: 22px;
+  padding: 16px 0;
+}
+.bar-label {
+  border-left: 1px solid #58718e;
+  padding-left: 22px;
+  font-size: 15px;
+  color: #d5e4f7;
+}
+.demo {
+  margin-left: auto;
+}
+main.wrap,
+.top {
+  max-width: 1160px;
+}
+.stat {
+  overflow-wrap: anywhere;
+  align-items: start;
+}
+.stat strong {
+  font-size: clamp(19px, 2.3vw, 29px);
+  font-variant-numeric: tabular-nums;
+}
+.notice {
+  margin: 0 0 20px;
+  padding: 14px 18px;
+  background: #e3efff;
+  border-radius: 9px;
+  color: #234e84;
+  line-height: 1.5;
+}
+.notice.gap {
+  background: #ffe5e5;
+  color: #9f1724;
+}
+h1 {
+  overflow-wrap: anywhere;
+}
+.monitor {
+  margin-top: 22px;
+}
+#rule,
+#gaps {
+  color: var(--text);
+  font-size: 13px;
+}
+#rule {
+  padding: 0 24px 20px;
+  line-height: 1.6;
+}
+td {
+  font-variant-numeric: tabular-nums;
+}
+td meter {
+  width: 120px;
+}
+td:nth-child(7) {
+  min-width: 140px;
+}
+footer {
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .bar-label {
+    display: none;
+  }
+  .top {
+    gap: 8px;
+  }
+  .demo {
+    font-size: 11px;
+  }
+  .stat small {
+    white-space: normal;
+  }
+  #rule {
+    padding-inline: 15px;
+  }
+}

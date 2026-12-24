@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IQMRS · Station monitor</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/monitor.css" />
+    <script defer src="/engine.js"></script>
+    <script defer src="/view.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <strong class="brand">IQMRS</strong><span class="bar-label">Station monitor</span>
+        <span class="demo" id="source">Connecting</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title">
+        <div>
+          <h1 id="station">Reading station settings</h1>
+          <div class="subtitle" id="last">Waiting for data</div>
+        </div>
+        <span id="status" role="status" class="pill">Connecting</span>
+      </div>
+      <div class="notice" id="message">Waiting for a valid sample.</div>
+      <div class="stats">
+        <section class="stat">
+          <div>
+            <small>Inspection counter</small><strong id="total">—</strong><small>First pass</small>
+          </div>
+        </section>
+        <section class="stat">
+          <div>
+            <small>Reject counter</small><strong id="rejected">—</strong><small>First pass</small>
+          </div>
+        </section>
+        <section class="stat">
+          <div>
+            <small>Current window</small><strong id="window">—</strong
+            ><small id="progress">Awaiting readings</small>
+          </div>
+        </section>
+        <section class="stat">
+          <div>
+            <small>Last completed rate</small><strong id="rate">—</strong
+            ><small id="counts">Awaiting a full window</small>
+          </div>
+        </section>
+      </div>
+      <section class="monitor">
+        <div class="split">
+          <h2>Rejection history</h2>
+          <span id="gaps"></span>
+        </div>
+        <div id="rule"></div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Window end (UTC)</th>
+                <th>Duration</th>
+                <th>Inspected</th>
+                <th>Rejected</th>
+                <th>Rate</th>
+                <th>vs. limit</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+        <div id="empty" class="empty">Completed windows will appear here.</div>
+      </section>
+      <footer>
+        Read-only pilot. The monitor keeps up to 24 completed windows in memory. It cannot send emails,
+        open incidents or control equipment.
+      </footer>
+    </main>
+  </body>
+</html>

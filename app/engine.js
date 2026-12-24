@@ -137,10 +137,10 @@ const Quality = (() => {
   const rate = ({ n, r }) => (100 * r) / n;
   const last = (s) => s.samples[s.samples.length - 1];
   const upper = (mode, n) => mode.base + 3 * Math.sqrt((mode.base * (100 - mode.base)) / n);
-  function level(mode, x) {
+  function level(mode, x, criticalPercent = 2) {
     if (!Number.isSafeInteger(x.n) || !Number.isSafeInteger(x.r) || x.n < 1 || x.r < 0 || x.r > x.n)
       throw Error('Use whole inspection counts and a valid reject quantity.');
-    if (rate(x) >= 2) return 'Critical';
+    if (rate(x) >= criticalPercent) return 'Critical';
     if (rate(x) > upper(mode, x.n)) return 'Warning';
     return 'Normal';
   }

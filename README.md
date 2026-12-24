@@ -1,10 +1,20 @@
 # IQMRS
 
-**Intelligent Quality Monitoring and Resolution System** is an offline prototype for assembly quality teams. Start with a rejection spike, review the alert, follow the failure tree and publish a lesson after a successful trial and simulated Quality review.
+**Intelligent Quality Monitoring and Resolution System** includes an offline investigation demo and an optional read-only PLC monitor for one assembly checkpoint. Start with a rejection spike, review the alert, follow the failure tree and publish a lesson after a successful trial and simulated Quality review.
 
 [Three-minute walkthrough](docs/demo.md) · [Pilot proposal](docs/pilot.md) · [Detection rules and limits](docs/design.md)
 
 ![IQMRS showing a 4.00% leak-test rejection rate on Line 01](docs/overview.png)
+
+## Connect a PLC
+
+**[PLC setup manual](docs/plc-setup.md)** · **[Station trial checklist](docs/plc-checklist.md)** · [Example settings](plc/station.example.json)
+
+The optional Python reader connects to an approved OPC UA server on a PLC or plant gateway. It checks two cumulative first-pass counters and displays the change in counts, rejection rate and data gaps on the same PC. The reader uses an encrypted session and a read-only account. It keeps the last 24 windows in memory. It does not send emails or write to the machine.
+
+Try the station monitor with generated counts first. From the repository root, run `py -3.12 -m plc --simulate` on Windows or `python3.12 -m plc --simulate` on Linux or macOS. Open [the local monitor](http://127.0.0.1:8765/) and look for **Simulated counters**. Press Ctrl+C to stop.
+
+The standalone HTML below remains a simulation. The PLC monitor runs separately so machine readings cannot mix with practice cases. The secure connection has been tested on a local OPC UA server. Each plant must verify the actual interface and counter definitions before use.
 
 ## Run the demo
 
@@ -32,7 +42,7 @@ Open [the local dashboard](http://127.0.0.1:3000). Choose **Demo mode** for the 
 
 ## Development
 
-Node.js 20 or newer is sufficient to build and run the engine tests. There are no npm dependencies. Run commands from the repository root.
+Node.js 20 or newer is sufficient to build and run the engine tests. The HTML build has no npm dependencies. The optional PLC reader uses Python as described in the manual. Run commands from the repository root.
 
 ```sh
 node build.cjs
@@ -45,9 +55,10 @@ The optional end-to-end test uses Python Playwright with Chromium. Start the loc
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 tests/demo.py
+python3 tests/plc_browser.py
 ```
 
-The browser test uses a new profile and simulated records. Set the environment variable `DEMO_URL` to use a different local port.
+Both browser tests use fresh profiles and simulated data. Set `DEMO_URL` for a different offline demo address. The station test starts its own loopback simulator on port 18765.
 
 | Path | Purpose |
 |---|---|
@@ -57,7 +68,8 @@ The browser test uses a new profile and simulated records. Set the environment v
 | `app/assets/` | Local font and icon data with their licenses |
 | `build.cjs` | Reproducible single-file build |
 | `index.html` | Generated standalone demo, committed for easy download |
-| `tests/` | Engine and browser acceptance tests |
+| `plc/` | Read-only OPC UA reader, configuration example and local station view |
+| `tests/` | Engine, browser, counter and encrypted OPC UA tests |
 
 ## License
 
