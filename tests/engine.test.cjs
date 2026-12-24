@@ -149,3 +149,21 @@ test('the station monitor can use a site threshold without changing the offline 
   assert.equal(q.level(q.modes.leak, sample, 2), 'Critical');
   assert.equal(q.level(q.modes.leak, sample), 'Critical');
 });
+
+test('clean PLC rehearsal opens one case at the first abnormal window', () => {
+  const d = q.seed({ rehearsal: true });
+  const recipe = require('../plc/scenario.json');
+  assert.equal(d.cases.length, 0);
+  const n = recipe.inspectionsPerTick * recipe.windowSeconds;
+  const rejects = (i) =>
+    recipe.rejectsPerTick
+      .slice(i * recipe.windowSeconds, (i + 1) * recipe.windowSeconds)
+      .reduce((total, r) => total + r, 0);
+  assert.equal(q.simulate(d, recipe.checkpoint, n, rejects(0)), undefined);
+  const c = q.simulate(d, recipe.checkpoint, n, rejects(1));
+  assert.equal(d.cases.length, 1);
+  assert.equal(c.station, 'LT-01');
+  assert.equal(c.severity, 'Critical');
+  assert.equal(q.rate(c.signals[0]), 4);
+  assert.equal(c.deadline - d.now, 10);
+});

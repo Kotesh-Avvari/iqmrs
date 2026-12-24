@@ -79,3 +79,10 @@ footer {
     padding-inline: 15px;
   }
 }
+#demo-link {
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+#demo-link a {
+  color: var(--blue);
+}

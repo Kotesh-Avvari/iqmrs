@@ -6,7 +6,15 @@ This page describes the offline incident demonstration. See the [PLC manual](plc
 
 The offline app models four lines with three checkpoints each. Each station has one example failure mode. A station ID maps to a line, failure mode and baseline. Each observation records a sample end time, first-pass inspection count and rejection count. The seed includes 12 samples per station at 30-minute intervals. Rates use the count of inspections at that checkpoint. The overall rate weights each checkpoint by inspection volume. It does not estimate the share of unique products scrapped.
 
-The simulation clock advances on demand, including 30 minutes when a new sample runs or a validation passes. Other stations receive ordinary synthetic samples during those updates. A successful validation records the follow-up count at the affected station. The timeline records the simulated time at each step. It does not measure actual meeting or investigation duration.
+In manual mode, the simulation clock advances on demand, including 30 minutes when a new sample runs or a validation passes. Other stations receive ordinary synthetic samples during those updates. A successful validation records the follow-up count at the affected station. The timeline records the simulated time at each step. It does not measure actual meeting or investigation duration.
+
+## Simulator input
+
+A rehearsal starts with normal history and no open cases. The browser and Python sources both use [scenario.json](../plc/scenario.json). They start at 10,000 inspections and 50 rejects, adding 100 inspections per tick. The first four seconds add 2 rejects and the next four add 16. Each complete window represents one 30-minute dashboard sample. IQMRS applies the standard station rule to the changes in counts, using LT-01 for the leak test and synthetic background readings for the other 11 checkpoints.
+
+With `python -m plc --simulate`, the `/iqmrs` page polls `/api/simulator` on the same loopback server. It ignores past windows, waits for a fresh normal window and processes successive completed windows in time order. This initial wait makes the demonstration repeatable when the Python cycle is already running. A lost connection, stale reading, changed server session or gap interrupts collection. The user can restart the rehearsal. Real reader mode exposes neither of these routes. The standalone HTML generates counters in memory and makes no requests.
+
+The dashboard freezes the captured readings at the first alert. One second represents one minute of the acknowledgement deadline. Acknowledging early stops the countdown. The case report records the window counts and timestamps, in elapsed seconds for the standalone version or UTC for the Python feed. Validation uses the entered trial and follow-up samples. A rehearsal is held in memory and never replaces the manual demo in browser storage.
 
 ## Detection
 

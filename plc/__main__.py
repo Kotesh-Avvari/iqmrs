@@ -10,12 +10,17 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from uuid import uuid4
 
 from .monitor import InvalidSample, Monitor, Reading, Settings
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent / "app"
 EXAMPLE = HERE / "station.example.json"
+
+
+def scenario():
+    return json.loads((HERE / "scenario.json").read_text(encoding="utf-8"))
 
 
 def dashboard(monitor, port):
@@ -33,6 +38,14 @@ def dashboard(monitor, port):
     css_type, css = files["/style.css"]
     files["/style.css"] = css_type, css.replace(b"data:font/woff2;base64,INTER_FILE", b"/inter.woff2")
 
+    if monitor.simulated:
+        session = uuid4().hex
+        page = (APP.parent / "index.html").read_bytes()
+        # Only this loopback copy may request same-origin simulator readings.
+        page = page.replace(b"<body>", b'<body data-plc-feed="python">', 1)
+        page = page.replace(b"default-src 'none';", b"default-src 'none'; connect-src 'self';", 1)
+        files["/iqmrs"] = ("text/html; charset=utf-8", page)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -43,6 +56,9 @@ def dashboard(monitor, port):
             if self.path == "/api/station":
                 kind = "application/json"
                 body = json.dumps(monitor.snapshot(), allow_nan=False).encode()
+            elif monitor.simulated and self.path == "/api/simulator":
+                kind = "application/json"
+                body = json.dumps(dict(monitor.snapshot(), session=session), allow_nan=False).encode()
             elif self.path in files:
                 kind, body = files[self.path]
             else:
@@ -53,23 +69,29 @@ def dashboard(monitor, port):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; img-src data:; "
-                             "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            policy = "default-src 'self'; object-src 'none'; img-src data:; "
+            if self.path == "/iqmrs":
+                policy = ("default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; "
+                          "style-src 'unsafe-inline'; font-src data:; img-src data:; ")
+            self.send_header("Content-Security-Policy", policy + "frame-ancestors 'none'; "
+                             "base-uri 'none'; form-action 'none'")
             self.end_headers()
             self.wfile.write(body)
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-async def simulate(monitor):
+async def simulate(monitor, recipe):
     """Only in-memory example counts. Never opens an OPC UA connection."""
-    n, r, step = 10000, 50, 0
+    n, r, step = recipe["initialInspected"], recipe["initialRejected"], 0
+    rejects = recipe["rejectsPerTick"]
     while True:
         stamp = datetime.now(timezone.utc)
-        monitor.accept(Reading(n, r, stamp, stamp))
+        # One simulated second per counter step, even if the OS timer drifts.
+        monitor.accept(Reading(n, r, stamp, stamp), tick=step)
         await asyncio.sleep(1)
-        n += 100
-        r += (0, 1, 0, 1, 4, 4, 4, 4, 0, 1, 0, 1)[step % 12]
+        n += recipe["inspectionsPerTick"]
+        r += rejects[step % len(rejects)]
         step += 1
 
 
@@ -98,7 +120,9 @@ async def collect(monitor, read_pair, check=False):
 
 async def main(args):
     if args.simulate:
-        cfg = replace(Settings.load(EXAMPLE), poll_seconds=1, window_seconds=4)
+        recipe = scenario()
+        cfg = replace(Settings.load(EXAMPLE), station=recipe["station"], poll_seconds=1,
+                      window_seconds=recipe["windowSeconds"])
     else:
         cfg = Settings.load(args.config)
         if ".invalid" in cfg.endpoint:
@@ -115,7 +139,8 @@ async def main(args):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             print(f'Open http://127.0.0.1:{server.server_port}/ on this PC. Stop with Ctrl+C.', flush=True)
         if args.simulate:
-            await simulate(monitor)
+            print(f'IQMRS dashboard http://127.0.0.1:{server.server_port}/iqmrs', flush=True)
+            await simulate(monitor, recipe)
         else:
             try:
                 async with reader(cfg, password, key_password) as read_pair:

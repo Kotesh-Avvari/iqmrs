@@ -4,9 +4,14 @@ const css = read('style.css').replace(
   'INTER_FILE',
   readFileSync('app/assets/inter.woff2').toString('base64'),
 );
-const code = ['const icons=' + read('assets/icons.json') + ';', read('engine.js'), read('ui.js')].join(
-  '\n',
-);
+const scenario = JSON.parse(readFileSync('plc/scenario.json', 'utf8'));
+const code = [
+  'const plcScenario=' + JSON.stringify(scenario) + ';',
+  'const icons=' + read('assets/icons.json') + ';',
+  read('engine.js'),
+  read('simulator.js'),
+  read('ui.js'),
+].join('\n');
 const page = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

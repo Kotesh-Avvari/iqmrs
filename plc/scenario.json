@@ -1,0 +1,9 @@
+{
+  "station": "Line 01 / Leak test",
+  "checkpoint": "LT-01",
+  "initialInspected": 10000,
+  "initialRejected": 50,
+  "inspectionsPerTick": 100,
+  "rejectsPerTick": [0, 1, 0, 1, 4, 4, 4, 4, 0, 1, 0, 1],
+  "windowSeconds": 4
+}

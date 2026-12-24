@@ -89,6 +89,7 @@ class SampleTests(unittest.TestCase):
                 ("/api/station", "GET", {}, 200), ("/", "GET", {}, 200),
                 ("/api/station", "POST", {}, 501), ("/station.example.json", "GET", {}, 404),
                 ("/api/station", "GET", {"Host": "example.invalid"}, 403),
+                ("/iqmrs", "GET", {}, 404), ("/api/simulator", "GET", {}, 404),
                 ("/../client.pem", "GET", {}, 404)
             ]:
                 client = http.client.HTTPConnection(*srv.server_address, timeout=2)

@@ -33,6 +33,7 @@ function setStatus(state, message) {
 }
 
 function render(data) {
+  el('demo-link').hidden = !data.simulated;
   put('station', data.station);
   put('source', data.simulated ? 'Simulated counters' : 'OPC UA · Read only');
   put(

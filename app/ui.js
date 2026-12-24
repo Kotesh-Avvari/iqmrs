@@ -74,6 +74,7 @@ function toast(s) {
   toastId = setTimeout(() => el('toast').classList.remove('show'), 3400);
 }
 function save() {
+  if (run) return; // Rehearsals never overwrite the saved manual demo.
   try {
     localStorage.setItem(storeKey, JSON.stringify(data));
   } catch {
@@ -100,7 +101,7 @@ function header() {
   <nav>${nav.map(([id, ico, label]) => `<button data-action="${id}" class="${id === (page === 'detail' ? 'cases' : page) ? 'active' : ''}">${icon(ico, 18)}${label}${id === 'cases' ? `<b>${openCases().length}</b>` : ''}</button>`).join('')}</nav>
   <div class="tools"><button class="demo" data-action="guide"><i></i>Demo mode</button>
   ${button('guide', '', 'icon', 'CircleHelp', 'aria-label="Demo guide" title="Demo guide"')}
-  ${button('reset', '', 'icon', 'RotateCcw', 'aria-label="Reset demo" title="Reset demo"')}
+  ${run ? '' : button('reset', '', 'icon', 'RotateCcw', 'aria-label="Reset demo" title="Reset demo"')}
   <div class="avatar" title="Quality engineer · demo role">QE</div></div></div></header>`;
 }
 function title(name, sub, buttons = '') {
@@ -186,6 +187,8 @@ function chart(stations) {
   ${curves[0].map((p, j) => `<rect data-pt="${j}" x="${X(j) - (R - L) / (range - 1) / 2}" y="0" height="${H - 24}" width="${(R - L) / (range - 1)}" fill="transparent"/>`).join('')}</svg><aside id="tip" hidden></aside></div></section>`;
 }
 function featured(c) {
+  if (!c && run)
+    return `<section class="feature"><h2>Priority incident</h2><div class="blank">${icon('CircleCheck', 40)}<h3>No open incidents${line ? ' on this line' : ''}</h3>${data.cases[0]?.stage === 6 ? 'Quality approved the lesson for reuse.' : 'The simulator monitors Line 01 at LT-01.'}</div></section>`;
   if (!c)
     return `<section class="feature"><h2>Priority incident</h2><div class="blank">${icon('CircleCheck', 40)}<h3>No open incidents</h3>Use a sample to test a new alert.</div>${button('simulate', 'Simulate spike', 'primary wide', 'Activity')}</section>`;
   const m = modes[c.mode],
@@ -232,7 +235,11 @@ function home() {
         line,
         'Factory',
         'Line filter',
-      ) + button('simulate', 'Simulate spike', 'primary', 'Activity'),
+      ) +
+        (run
+          ? ''
+          : button('plc', 'PLC simulator', 'primary', 'CirclePlay') +
+            button('simulate', 'Simulate spike', 'plain', 'Activity')),
     ) +
     stats(stations, cases) +
     `<div class="pair">${chart(stations)}${featured(cases[0])}</div>` +
@@ -245,10 +252,12 @@ function listCases() {
     title(
       'Incidents',
       `${openCases().length} open <i></i> ${clock()}`,
-      button('tick', 'Advance 10 min', 'plain', 'ClockArrowUp') +
-        button('simulate', 'Simulate spike', 'primary', 'Activity'),
+      run
+        ? ''
+        : button('tick', 'Advance 10 min', 'plain', 'ClockArrowUp') +
+            button('simulate', 'Simulate spike', 'primary', 'Activity'),
     ) +
-    `<section class="records">${rows
+    `<section class="records">${rows.length ? '' : '<div class="empty">No incidents yet. The first abnormal window will open a case.</div>'}${rows
       .map(
         (c) => `<button data-action="open:${c.id}" class="case">
   <div class="row">${pill(c.stage === 6 ? 'Closed' : c.severity)} <b>${c.id}</b></div>
@@ -448,6 +457,7 @@ function detail() {
     <div class="pair work"><div><section class="form"><form id="record">${stageForm(c)}</form></section>
     <section class="records mini"><h2>Related lessons</h2>${refs.map(article).join('')}</section></div>
     <div><section class="side"><h2>Alert details</h2>${facts([
+      ['Signal source', c.plc?.source],
       ['First signal', `${fmtClock(c.created)} · ${x.r} of ${num(x.n)} rejected`],
       ['Rate at alert', `${percent(rate(x))} vs ${percent(m.base)} baseline`],
       ['Signals', String(c.signals.length)],
@@ -481,7 +491,7 @@ function render(scroll = false) {
   el('toast').classList.remove('show');
   app.innerHTML =
     header() +
-    `<main class="wrap">${{ home, cases: listCases, detail, library }[page]()}<footer>${icon('FlaskConical', 15)} Simulation only. All inspection data and approvals are illustrative. No emails are sent. ${temporary ? 'Session storage unavailable.' : ''}</footer></main>`;
+    `<main class="wrap">${simulatorPanel()}${{ home, cases: listCases, detail, library }[page]()}<footer>${icon('FlaskConical', 15)} Simulation only. All inspection data and approvals are illustrative. No emails are sent. ${temporary ? 'Session storage unavailable.' : ''}</footer></main>`;
   document.title = app.querySelector('h1').innerText + ' · IQMRS';
   if (scroll) window.scrollTo(0, 0);
 }
@@ -495,7 +505,15 @@ function mail(c) {
   const to = `Quality engineer, ${fmtLine(c.line)} supervisor`;
   const cc = `Process engineering, Maintenance${c.escalated ? ', Quality manager' : ''}`;
   const subject = `[DEMO] ${c.id} / ${fmtLine(c.line)} / ${m.defect}`;
-  const content = `${m.name} (${c.station}) recorded ${x.r} rejects in ${num(x.n)} inspections at ${fmtClock(c.created)}. The rejection rate was ${percent(rate(x))} against a ${percent(m.base)} baseline.\n\nPlease acknowledge by ${fmtClock(c.deadline)}, follow the site containment plan and review the attached failure tree.`;
+  let request = `Please acknowledge by ${fmtClock(c.deadline)}, follow the site containment plan and review the attached failure tree.`;
+  if (c.stage === 6) request = 'Quality approved the lesson and closed the simulated incident.';
+  else if (c.stage)
+    request =
+      'The owner acknowledged the alert. See the latest incident record for the investigation status.';
+  else if (c.escalated)
+    request =
+      'Acknowledgement is overdue. Please confirm ownership now, follow the site containment plan and review the attached failure tree.';
+  const content = `${c.plc ? c.plc.source + ' · ' : ''}${m.name} (${c.station}) recorded ${x.r} rejects in ${num(x.n)} inspections at ${fmtClock(c.created)}. The rejection rate was ${percent(rate(x))} against a ${percent(m.base)} baseline.\n\n${request}`;
   return { to, cc, subject, content };
 }
 function thread(c) {
@@ -508,6 +526,7 @@ function thread(c) {
         ['Cc', cc],
       ],
     )}
+  ${c.plc && !c.stage ? `<div class="info${c.escalated ? ' overdue' : ''}">${icon('BellRing')}<span>${c.escalated ? 'Deadline missed. The Quality manager has joined the thread.' : simulatorGuide(c)}</span></div>` : ''}
   <p>${content}</p>${button('tree:' + c.id, c.station + '-failure-tree.txt', 'plain', 'Paperclip')}
   <div class="history">${c.events
     .filter((e) => e.mail)
@@ -633,7 +652,7 @@ function stationDetail(id) {
     ['Warning above', percent(upper(m, x.n))],
     ['Critical at', '2.00%'],
   ])}
-  <div class="end split">${button('simulate:' + id, 'Add sample', 'plain', 'Plus')}${c ? button('open:' + c.id, 'Open ' + c.id, 'primary', 'ArrowRight') : button('focus:' + id, 'View trend', 'primary', 'Activity')}</div>`,
+  <div class="end split">${run ? '' : button('simulate:' + id, 'Add sample', 'plain', 'Plus')}${c ? button('open:' + c.id, 'Open ' + c.id, 'primary', 'ArrowRight') : button('focus:' + id, 'View trend', 'primary', 'Activity')}</div>`,
   );
 }
 function navigate(dest) {
@@ -668,6 +687,26 @@ document.addEventListener('click', (e) => {
       line = station(id).line;
       mode = station(id).mode;
       navigate('home');
+      break;
+    case 'plc':
+      enterSimulator();
+      break;
+    case 'plc-start':
+      enterSimulator(true);
+      break;
+    case 'plc-replay':
+    case 'plc-exit':
+      if (data.cases.length) {
+        const restart = action === 'plc-replay';
+        modal(
+          restart ? 'Restart the simulator?' : 'Exit the simulator?',
+          `<p>This clears the rehearsal and its lessons. Your saved manual demo stays intact.</p><div class="end">${button('dismiss', 'Cancel')}${restart ? button('plc-start', 'Restart simulator', 'primary') : button('plc-close', 'Exit simulator', 'primary')}</div>`,
+        );
+      } else if (action === 'plc-exit') exitSimulator();
+      else enterSimulator(true);
+      break;
+    case 'plc-close':
+      exitSimulator();
       break;
     case 'simulate':
       sampleDialog(id);
@@ -736,12 +775,15 @@ document.addEventListener('click', (e) => {
     case 'fill':
       examples(c);
       break;
-    case 'tick':
+    case 'tick': {
+      const owner = document.querySelector('#record [name=owner]')?.value;
       advance(data, 10);
       save();
       render();
+      if (owner) el('record').elements.owner.value = owner;
       toast('Demo time advanced to ' + fmtClock(data.now));
       break;
+    }
     case 'return':
       c.priorAttempts.push({
         cause: c.cause,
@@ -774,13 +816,13 @@ document.addEventListener('click', (e) => {
     case 'guide':
       modal(
         'How to run the demo',
-        `<p>IQMRS monitors first-pass rejection rates at 12 simulated checkpoints. The clock moves only when you advance it or run a new sample.</p>
-      <ol><li>Open the priority incident. Preview the email and its failure tree. Advance 10 minutes to show the escalation.</li>
+        `<p>${run ? 'Start the simulator and wait for the leak-test spike. Each four-second window represents 30 demo minutes. After the alert, ten seconds stand in for ten minutes. The dashboard pauses the feed during investigation.' : 'IQMRS monitors first-pass rejection rates at 12 simulated checkpoints. Select PLC simulator for an automatic run, or use the sample incidents for manual practice.'}</p>
+      <ol><li>Open the priority incident. Preview the email and its failure tree. ${run ? 'Wait for the countdown to see the Quality manager added.' : 'Advance 10 minutes to show the escalation.'}</li>
       <li>Acknowledge and record containment. Choose <b>Pass</b> on the reference check to investigate seal damage.</li>
       <li>Use the example evidence, review the action and test the validation plan. Try one reject to show a failed trial.</li>
       <li>Approve the successful case, then find it in the knowledge base. Reset to rehearse again.</li></ol>
       ${info('A critical signal starts at 2%. Below that, a warning uses the upper three-sigma limit for the sample size. The limits, timings and checks are illustrative.')}
-      <p>Use synthetic data only. Records stay in this browser when local storage is available.</p>
+      <p>Use synthetic data only. ${run ? 'Export any results before you restart, reload or exit the simulator.' : 'Records stay in this browser when local storage is available.'}</p>
       <div class="end">${button('dismiss', 'Got it', 'primary', 'Check')}</div>`,
       );
       break;
@@ -875,7 +917,8 @@ document.addEventListener('pointermove', (e) => {
   const left = e.clientX - el('plot').getBoundingClientRect().left;
   tip.style.left = Math.max(0, left + (left + 175 < el('plot').clientWidth ? 14 : -158)) + 'px';
 });
-render();
+if (pythonFeed || location.hash === '#plc') enterSimulator();
+else render();
 
 matchMedia('(max-width:560px)').addEventListener('change', () => {
   if (page === 'home') render();

@@ -190,8 +190,8 @@ const Quality = (() => {
     record(data, c, 'Alert prepared with failure tree', true);
     return c;
   }
-  function seed() {
-    const data = { now: 720, stations: [], cases: [], articles: [] };
+  function seed({ rehearsal = false } = {}) {
+    const data = { now: rehearsal ? 660 : 720, stations: [], cases: [], articles: [] };
     const leakSeries = [
       [5, 7, 6, 4, 8, 6, 5, 7, 9, 10, 13, 48],
       [8, 5, 6, 8, 7, 5, 8, 4, 6, 7, 4, 6],
@@ -208,8 +208,9 @@ const Quality = (() => {
             key === 'leak'
               ? leakSeries[l - 1][j]
               : Math.round((m.base * n) / 100) + ((j * 3 + idx * 2 + l) % 7) - 3;
-          if (j === 11 && key === 'torque' && l === 3) r = 16;
-          s.samples.push({ t: 390 + 30 * j, n, r });
+          if (rehearsal && j === 11 && key === 'leak' && l === 1) r = 6;
+          if (!rehearsal && j === 11 && key === 'torque' && l === 3) r = 16;
+          s.samples.push({ t: data.now - 30 * (11 - j), n, r });
         }
         data.stations.push(s);
         detect(data, s);
