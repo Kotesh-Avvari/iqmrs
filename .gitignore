@@ -20,3 +20,4 @@ plc-local/
 /dist/
 /var/
 *.sqlite*
+/dist-demo/

@@ -34,7 +34,7 @@ const width = 840,
   R = 809,
   B = 200,
   T = 20;
-function Plot({ samples, base }: { samples: Point[]; base: number }) {
+export function Plot({ samples, base }: { samples: Point[]; base: number }) {
   const [hover, set] = useState<number | null>(null);
   const n = samples.length,
     top = Math.max(5, Math.ceil(Math.max(...samples.map(rate)) / 5) * 5);

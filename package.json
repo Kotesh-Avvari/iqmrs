@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc --noEmit && vite build web --outDir ../dist --emptyOutDir",
     "start": "cargo run --locked",
-    "legacy": "node build.cjs"
+    "legacy": "node build.cjs",
+    "demo:build": "node build-demo.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",

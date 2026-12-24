@@ -54,6 +54,7 @@ export type Case = {
   route: Rule;
 };
 export type Data = {
+  user?: { email: string; role: string };
   plant: {
     cases: Case[];
     stations: Station[];

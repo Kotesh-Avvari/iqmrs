@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Check, Download, ClipboardPenLine, Mail, GitFork } from 'lucide-react';
 import {
   type Data,
@@ -13,8 +13,10 @@ import {
   rate,
   pct,
   save,
+  request,
 } from './domain';
 import { Tree, Heading, Modal, Status } from './ui';
+import { Quality } from './quality';
 function Summary({ work: w }: { work: RecordData }) {
   return (
     <dl>
@@ -48,12 +50,14 @@ export function Investigation({
   command,
   mail,
   go,
+  demo = false,
 }: {
   c: Case;
   data: Data;
   command: Command;
   mail: (n: number) => void;
   go: (s: string) => void;
+  demo?: boolean;
 }) {
   const s = data.plant.stations[c.station],
     m = data.modes[s.mode],
@@ -130,6 +134,15 @@ export function Investigation({
       </label>
     );
   };
+  const [ai, enable] = useState(false),
+    [suggestion, hint] = useState(''),
+    [obs, enter] = useState('');
+  useEffect(() => {
+    if (t === 2 && !demo)
+      request('providers')
+        .then((p) => enable(!!p.ai))
+        .catch(() => {});
+  }, [t, demo]);
   const readonly = !data.admin && t === 5;
   const linked = data.plant.cases.filter(
     (a) => a.stage === 6 && a !== c && data.plant.stations[a.station].mode === s.mode,
@@ -138,13 +151,14 @@ export function Investigation({
     <>
       <button className="quiet back" onClick={() => go('Incidents')}>
         <ArrowLeft />
-        All incidents
+        {demo ? 'Simulator' : 'All incidents'}
       </button>
       <Heading
         name={m.defect}
         sub={inc(c.id) + '  /  ' + line(s.line) + '  /  ' + s.id + '  /  ' + signal.source}
         actions={
           <>
+            <Quality c={c} s={s} m={m} demo={demo} user={data.user?.email} />
             <button
               onClick={() =>
                 save(inc(c.id) + '.json', {
@@ -208,7 +222,9 @@ export function Investigation({
                 {field('owner', 'Incident owner', 'text')}
                 <div className="note">
                   {c.escalated
-                    ? 'The deadline passed. The escalation includes the assigned manager.'
+                    ? demo
+                      ? 'Escalation recorded for the manager role. Only your own inbox can receive demo mail.'
+                      : 'The deadline passed. The escalation includes the assigned manager.'
                     : 'Escalation in ' + Math.max(0, c.due - data.now) + ' seconds unless acknowledged.'}
                 </div>
               </>
@@ -223,6 +239,37 @@ export function Investigation({
               <>
                 {c.attempts.length > 0 && (
                   <p className="danger">Review the previous attempt before confirming the cause again.</p>
+                )}
+                {ai && (
+                  <details>
+                    <summary>Local AI · compare hypotheses</summary>
+                    <label>
+                      Reference result or observation
+                      <textarea value={obs} onChange={(e) => enter(e.target.value)} />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!obs.trim() || busy}
+                      onClick={async () => {
+                        wait(true);
+                        try {
+                          const { branch } = await request('suggest', { mode: s.mode, observation: obs });
+                          hint(
+                            branch === 2
+                              ? 'Evidence is inconclusive.'
+                              : 'Check the ' + m.paths[branch][1] + ' hypothesis. ' + m.paths[branch][3],
+                          );
+                        } catch {
+                          hint('Local model unavailable. Continue with the failure tree.');
+                        } finally {
+                          wait(false);
+                        }
+                      }}
+                    >
+                      Suggest a branch
+                    </button>
+                    <p>{suggestion} Confirm every cause with independent evidence.</p>
+                  </details>
                 )}
                 <Tree
                   mode={m}
@@ -287,6 +334,20 @@ export function Investigation({
                     {v}
                   </label>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    set({
+                      ...values,
+                      ...examples[4],
+                      r: '1',
+                      notes: 'A trial reject recurred. Reopen the investigation.',
+                    });
+                    tick([true, true, true, false]);
+                  }}
+                >
+                  Use failed trial
+                </button>
                 <div className="four">
                   {field('n', 'Trial size', 'number')}
                   {field('r', 'Trial rejects', 'number')}

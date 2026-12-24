@@ -1219,3 +1219,89 @@ dialog::backdrop {
     font-size: 10px;
   }
 }
+
+.member {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 12px;
+}
+.members {
+  overflow-wrap: anywhere;
+}
+.members h3 {
+  margin-top: 22px;
+}
+.siteLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--teal);
+  color: white;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.siteLink:hover {
+  background: #005044;
+}
+.bar .tools {
+  gap: 12px;
+}
+.tools button {
+  padding: 3px;
+  min-width: 22px;
+}
+.bar {
+  gap: clamp(16px, 3vw, 52px);
+}
+@media (max-width: 1170px) {
+  .tools span {
+    display: none;
+  }
+}
+@media (max-width: 1010px) {
+  .bar nav {
+    gap: 10px;
+  }
+  .bar .tools {
+    gap: 8px;
+  }
+}
+@media (max-width: 365px) {
+  .tools svg {
+    width: 16px;
+  }
+  .bar .tools {
+    gap: 5px;
+  }
+  .bar .brand {
+    gap: 5px;
+  }
+  .bar .brand img {
+    width: 25px;
+  }
+  .bar nav {
+    gap: 3px;
+  }
+}
+
+.heading > .row,
+.heading > div {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 540px) {
+  .heading .switch {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .heading .switch button {
+    flex: 1 1 auto;
+  }
+  .heading h1 {
+    overflow-wrap: anywhere;
+  }
+  .rehearsal nav button {
+    font-size: 12px;
+  }
+}

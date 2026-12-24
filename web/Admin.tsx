@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { Send, ShieldCheck, ChevronRight, Check, Mail, ExternalLink } from 'lucide-react';
 import { type Command, type Data, inc, line, time } from './domain';
 import { Heading, Status, Modal, MailView } from './ui';
+import { Accounts } from './Accounts';
+import { demoSite } from './gmail';
 export function Admin({
+  demo,
   data,
   command,
   notify,
 }: {
+  demo: () => void;
   data: Data;
   command: Command;
   notify: (s: string) => void;
@@ -60,7 +64,7 @@ export function Admin({
         sub="Assign contacts by line and failure mode. Track every notification."
         actions={
           <div className="switch">
-            {['Routing', 'Delivery log', 'Changes'].map((t) => (
+            {['Routing', 'Gmail & demo', 'People', 'Delivery log', 'Changes'].map((t) => (
               <button key={t} aria-pressed={t === tab} onClick={() => set(t)}>
                 {t}
               </button>
@@ -68,7 +72,38 @@ export function Admin({
           </div>
         }
       />
-      {tab === 'Routing' ? (
+      {tab === 'People' ? (
+        <Accounts data={data} />
+      ) : tab === 'Gmail & demo' ? (
+        <div className="work">
+          <section className="paper">
+            <h2>Management demo</h2>
+            <p>
+              Run a separate PLC simulation with a real alert to your own Gmail. Use your ChatGPT connection
+              to avoid a download or a Google Cloud project.
+            </p>
+            <div className="row">
+              <a className="siteLink" target="_blank" rel="noreferrer" href={demoSite + '/?admin=1'}>
+                <Mail /> Connect Gmail online
+              </a>
+              <button onClick={demo}>Run management demo here</button>
+            </div>
+            <p className="fine">
+              The private site requires its owner’s ChatGPT sign-in. In this installation, the demo can use a
+              Google web client ID. Only your own mailbox receives these training messages.
+            </p>
+          </section>
+          <aside>
+            <h2>Team delivery</h2>
+            <p>
+              {data.sender
+                ? 'SMTP sender · ' + data.sender
+                : 'Automatic emails to line owners require an approved server sender. Use the setup guide under Routing.'}
+            </p>
+            <button onClick={() => set('Routing')}>Manage routes</button>
+          </aside>
+        </div>
+      ) : tab === 'Routing' ? (
         <div className="admin">
           <aside className="directory">
             {stations.map((s, i) => (
@@ -144,6 +179,7 @@ export function Admin({
           </div>
           <aside className="support">
             <ShieldCheck />
+            <button onClick={() => set('Gmail & demo')}>Connect Gmail online</button>
             <h3>Delivery settings</h3>
             <p>
               {data.sender

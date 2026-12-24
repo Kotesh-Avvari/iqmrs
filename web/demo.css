@@ -1,0 +1,200 @@
+.rehearsal {
+  font-size: 16px;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+.rehearsal .wrap {
+  max-width: 1270px;
+}
+.rehearsal .demoStrip {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+  font-size: 14px;
+}
+.rehearsal .demoStrip svg {
+  color: var(--teal);
+}
+.rehearsal select {
+  appearance: none;
+  padding-right: 44px;
+  background: white
+    url("data:image/svg+xml,%3Csvg width='12' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%232d4647' stroke-width='1.5' fill='none'/%3E%3C/svg%3E")
+    right 15px center no-repeat;
+  max-width: 100%;
+}
+.control {
+  border-radius: 16px;
+  padding: 28px;
+  background:
+    linear-gradient(130deg, #103238f5, #103238df),
+    url('/seal.webp') 55% / cover;
+  color: white;
+  align-self: start;
+}
+.control.hot {
+  border-top: 5px solid #fa8c64;
+}
+.control h2 {
+  margin-top: 32px;
+  font-size: 26px;
+}
+.control code,
+.control p,
+.control small,
+.control time {
+  color: #d0e3df;
+}
+.control .check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.control button {
+  width: 100%;
+  margin: 10px 0 0;
+  color: var(--ink);
+}
+.control button.solid {
+  background: #93efc6;
+  color: #093b35;
+}
+.control button.quiet,
+.control button.quiet:hover:not(:disabled) {
+  color: #acffdb;
+}
+.control button.solid:hover:not(:disabled) {
+  background: #bcf5dd;
+}
+.rehearsal .paper > h3,
+.rehearsal .paper > button,
+.rehearsal .job,
+.rehearsal .job + .row,
+.rehearsal .monitorline + button {
+  margin-top: 18px;
+}
+.rehearsal .paper .job {
+  margin-top: 2px;
+}
+.rehearsal button,
+.rehearsal label,
+.rehearsal .status,
+.rehearsal .legend,
+.rehearsal .switch button {
+  font-size: 14px;
+}
+.rehearsal .lucide-arrow-right,
+.rehearsal .lucide-arrow-left,
+.rehearsal .lucide-chevron-right {
+  display: none;
+}
+.rehearsal pre,
+dialog pre {
+  white-space: pre-wrap;
+}
+.bones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: linear-gradient(transparent 49.5%, var(--teal) 49.5% 50.5%, transparent 50.5%);
+}
+.bones label:after,
+.bones label:nth-child(n + 4):before {
+  content: '';
+  height: 16px;
+  border-right: 2px solid var(--teal);
+  transform: skewX(32deg);
+  width: 50%;
+}
+.bones label:nth-child(n + 4):after {
+  display: none;
+}
+.bones label:nth-child(n + 4):before {
+  transform: skewX(-32deg);
+}
+.bones label {
+  margin: 0;
+}
+.printnotes {
+  display: none;
+}
+@media (max-width: 680px) {
+  .rehearsal .bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .rehearsal nav {
+    order: 3;
+    width: 100%;
+    overflow: auto;
+    height: 48px;
+  }
+  .rehearsal nav svg {
+    display: none;
+  }
+  .rehearsal .reading {
+    flex-wrap: wrap;
+  }
+  .rehearsal .demoStrip .row {
+    gap: 6px;
+  }
+  .rehearsal .demoStrip button {
+    max-width: 100%;
+    word-break: break-word;
+  }
+  .rehearsal .plot svg {
+    height: 170px;
+  }
+  .rehearsal .plot text {
+    font-size: 17px;
+  }
+  .control {
+    padding: 22px;
+  }
+}
+@media print {
+  body:has(.worksheet) * {
+    visibility: hidden;
+  }
+  dialog:has(.worksheet),
+  dialog:has(.worksheet) * {
+    visibility: visible !important;
+  }
+  body:has(.worksheet) #root {
+    display: none;
+  }
+  body:has(.worksheet) header,
+  body:has(.worksheet) main {
+    display: none !important;
+  }
+  dialog:has(.worksheet) {
+    display: block !important;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    position: static;
+    border: 0;
+    box-shadow: none;
+  }
+  dialog::backdrop {
+    background: white;
+  }
+  dialog:has(.worksheet) .dialogbody {
+    max-height: none;
+    overflow: visible;
+  }
+  .worksheet form,
+  .worksheet button,
+  dialog:has(.worksheet) .dialogtop {
+    display: none;
+  }
+  .printnotes {
+    display: block;
+  }
+  .worksheet dl div {
+    break-inside: avoid;
+  }
+}

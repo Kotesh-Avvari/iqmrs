@@ -45,6 +45,41 @@ impl Config {
             delay,
         }
     }
+    pub fn allowed(&self, address: &str) -> bool {
+        self.gmail
+            .as_ref()
+            .is_some_and(|g| g.allow.iter().any(|a| a.eq_ignore_ascii_case(address)))
+    }
+    pub fn send_pin(&self, to: &str, pin: &str) -> Result<()> {
+        let sender = self.sender().unwrap_or("iqmrs@example.invalid");
+        let msg = Message::builder()
+            .from(sender.parse().map_err(|_| "Address")?)
+            .to(to.parse().map_err(|_| "Address")?)
+            .subject("IQMRS sign-in code")
+            .body(format!(
+                "Your IQMRS sign-in code is {pin}. It expires in five minutes. Do not share it."
+            ))
+            .map_err(|_| "Message")?;
+        let relay = if let Some(g) = &self.gmail {
+            if !g.allow.iter().any(|a| a.eq_ignore_ascii_case(to)) {
+                return Err("Not approved");
+            }
+            SmtpTransport::relay("smtp.gmail.com")
+                .map_err(|_| "TLS")?
+                .port(465)
+                .credentials(Credentials::new(g.sender.clone(), g.password.clone()))
+        } else if let Some(port) = self.local {
+            SmtpTransport::builder_dangerous("127.0.0.1").port(port)
+        } else {
+            return Err("No sender");
+        };
+        relay
+            .timeout(Some(Duration::from_secs(12)))
+            .build()
+            .send(&msg)
+            .map_err(|_| "Delivery")?;
+        Ok(())
+    }
     pub fn mode(&self, r: &Rule) -> String {
         if r.enabled {
             "Gmail"

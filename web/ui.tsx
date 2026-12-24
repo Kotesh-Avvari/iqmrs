@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -59,7 +60,7 @@ export function Modal({
     d.showModal();
     return () => d.close();
   }, []);
-  return (
+  return createPortal(
     <dialog ref={ref} onCancel={close} aria-label={title}>
       <div className="between dialogtop">
         <h2>{title}</h2>
@@ -68,7 +69,8 @@ export function Modal({
         </button>
       </div>
       <div className="dialogbody">{children}</div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 export function Tree({

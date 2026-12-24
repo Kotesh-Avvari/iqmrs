@@ -1,3 +1,4 @@
+mod accounts;
 mod mail;
 mod model;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
@@ -32,7 +33,9 @@ struct App {
 }
 #[derive(Default)]
 struct Auth {
-    sessions: HashMap<String, (bool, i64)>,
+    sessions: HashMap<String, (accounts::Person, i64)>,
+    challenges: HashMap<String, accounts::Challenge>,
+    recent: HashMap<String, i64>,
     tries: Vec<i64>,
 }
 const DB_ERROR: ErrResp = (
@@ -60,10 +63,7 @@ fn check(h: &HeaderMap) -> Result<(), ErrResp> {
 }
 impl App {
     fn role(&self, h: &HeaderMap) -> Result<bool, ErrResp> {
-        check(h)?;
-        let mut auth = self.auth.lock().unwrap();
-        auth.sessions.retain(|_, v| v.1 > now());
-        auth.sessions.get(token(h)).map(|s| s.0).ok_or(DENIED)
+        Ok(self.person(h)?.admin())
     }
     fn update<R>(
         &self,
@@ -89,44 +89,8 @@ impl App {
 }
 async fn login(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Value>) -> Resp {
     check(&h)?;
-    {
-        let mut auth = app.auth.lock().unwrap();
-        auth.tries.retain(|t| *t > now() - 60);
-        if auth.tries.len() >= 12 {
-            return Err((StatusCode::TOO_MANY_REQUESTS, "Try again in a minute."));
-        }
-        auth.tries.push(now());
-    }
-    let admin = v["role"] == "admin";
-    let pass = v["password"].as_str().unwrap_or("").to_owned();
-    let hash = app.passwords[admin as usize].clone();
-    if !tokio::task::spawn_blocking(move || {
-        Argon2::default()
-            .verify_password(pass.as_bytes(), &PasswordHash::new(&hash).unwrap())
-            .is_ok()
-    })
-    .await
-    .unwrap_or(false)
-    {
-        return Err(DENIED);
-    }
-    let key = Uuid::new_v4().simple().to_string();
-    let mut auth = app.auth.lock().unwrap();
-    auth.sessions.remove(token(&h));
-    auth.sessions.insert(key.clone(), (admin, now() + 8 * 3600));
-    let secure = if std::env::var_os("IQMRS_SECURE").is_some() {
-        "; Secure"
-    } else {
-        ""
-    };
-    Ok((
-        [(
-            header::SET_COOKIE,
-            format!("iqmrs={key}; HttpOnly; Path=/; Max-Age=28800; SameSite=Strict{secure}"),
-        )],
-        Json(json!({"ok":true})),
-    )
-        .into_response())
+    accounts::throttle(&app)?;
+    accounts::password_login(app, h, v).await
 }
 async fn logout(State(app): State<Shared>, h: HeaderMap) -> Resp {
     check(&h)?;
@@ -141,10 +105,11 @@ async fn logout(State(app): State<Shared>, h: HeaderMap) -> Resp {
         .into_response())
 }
 async fn snapshot(State(app): State<Shared>, h: HeaderMap) -> Resp {
-    let admin = app.role(&h)?;
+    let user = app.person(&h)?;
+    let admin = user.admin();
     app.update(|p| {
         let mut value = json!({
-            "plant": p, "modes": &*MODES, "admin": admin,
+            "user":{"email":user.email,"role":user.role},"plant": p, "modes": &*MODES, "admin": admin,
             "now": now(), "delay": app.config.delay(false),
             "sandbox": app.config.mode(&Default::default())
         });
@@ -214,6 +179,13 @@ async fn worker(app: Shared) {
         if let Ok(Some(job)) = pending {
             let context = app.clone();
             let id = job.id;
+            if job.transport == "Gmail" && job.case != 0 && job.attempts == 1 {
+                let mobile = app.clone();
+                let event = job.clone();
+                tokio::spawn(async move {
+                    accounts::mobile(mobile, event).await;
+                });
+            }
             let result = tokio::task::spawn_blocking(move || job.send(&context.config))
                 .await
                 .unwrap_or(Err("Worker interrupted."));
@@ -290,6 +262,7 @@ async fn main() {
         [serde_json::to_string(&Plant::initial()).unwrap()],
     )
     .unwrap();
+    accounts::initialize(&db);
     let app = Arc::new(App {
         db: Mutex::new(db),
         auth: Mutex::new(Auth::default()),
@@ -319,8 +292,14 @@ async fn main() {
         }
     });
     tokio::spawn(worker(app.clone()));
-    let csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
+    let csp = "default-src 'self'; script-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://gmail.googleapis.com https://oauth2.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
     let router = Router::new()
+        .route(
+            "/api/account",
+            post(accounts::account).get(accounts::people),
+        )
+        .route("/api/suggest", post(accounts::suggest))
+        .route("/api/providers", get(accounts::providers))
         .route("/api/state", get(snapshot))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))

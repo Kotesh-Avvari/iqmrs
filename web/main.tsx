@@ -6,9 +6,9 @@ import {
   NotebookTabs,
   Settings2,
   BookOpen,
-  ArrowRight,
-  Eye,
-  EyeOff,
+  Bell,
+  CircleUserRound,
+  Presentation,
   CircleHelp,
 } from 'lucide-react';
 import { type Data, type Command, request, inc } from './domain';
@@ -17,6 +17,8 @@ import { Admin } from './Admin';
 import { Investigation } from './Investigation';
 import { CaseList, Modal, MailView } from './ui';
 import './style.css';
+import { Credentials, Accounts, Inbox } from './Accounts';
+import { Demo } from './Demo';
 
 function Brand() {
   return (
@@ -27,10 +29,6 @@ function Brand() {
   );
 }
 function Login({ refresh }: { refresh: () => Promise<void> }) {
-  const [role, set] = useState('admin'),
-    [visible, view] = useState(false),
-    [error, fail] = useState(''),
-    [pending, wait] = useState(false);
   return (
     <div className="login">
       <div className="photo">
@@ -45,69 +43,7 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
         </div>
       </div>
       <div className="loginbox">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const password = new FormData(e.currentTarget).get('password');
-            wait(true);
-            try {
-              await request('login', { role, password });
-              await refresh();
-            } catch {
-              fail('Sign-in failed. Check the role and password or try again in a minute.');
-            } finally {
-              wait(false);
-            }
-          }}
-        >
-          <div className="mark">
-            <Brand />
-          </div>
-          <h1>Sign in</h1>
-          <p>Quality monitoring and resolution</p>
-          <label>
-            Account
-            <select name="username" value={role} onChange={(e) => set(e.target.value)}>
-              <option value="admin">Administrator</option>
-              <option value="operator">Operator</option>
-            </select>
-          </label>
-          <label>
-            Password
-            <span className="password">
-              <input
-                required
-                autoComplete="current-password"
-                name="password"
-                type={visible ? 'text' : 'password'}
-              />
-              <button
-                type="button"
-                className="quiet"
-                aria-label={visible ? 'Hide password' : 'Show password'}
-                onClick={() => view(!visible)}
-              >
-                {visible ? <EyeOff /> : <Eye />}
-              </button>
-            </span>
-          </label>
-          {error && (
-            <p role="alert" className="danger">
-              {error}
-            </p>
-          )}
-          <button className="solid" disabled={pending}>
-            {pending ? 'Signing in…' : 'Sign in'}
-            <ArrowRight />
-          </button>
-          <details>
-            <summary>First time signing in?</summary>
-            <p>
-              Use the private password provided by your administrator. On the host computer, initial passwords
-              are in <code>var/{role}.txt</code> unless configured by the installer.
-            </p>
-          </details>
-        </form>
+        <Credentials refresh={refresh} />
       </div>
     </div>
   );
@@ -177,6 +113,7 @@ function App() {
       </div>
     );
   if (!data) return <Login refresh={refresh} />;
+  if (page === 'Demo' && data.admin) return <Demo close={() => go('Admin')} />;
   const open = (n: number) => {
       set(n);
       go('Incident');
@@ -206,10 +143,21 @@ function App() {
             })}
           </nav>
           <div className="tools">
+            {data.admin && (
+              <button aria-label="Management demo" title="Management demo" onClick={() => go('Demo')}>
+                <Presentation />
+              </button>
+            )}
+            <button aria-label="Notifications" title="Notifications" onClick={() => show('inbox')}>
+              <Bell />
+            </button>
+            <button aria-label="My profile" title="My profile" onClick={() => show('profile')}>
+              <CircleUserRound />
+            </button>
             <button aria-label="Walkthrough" title="Walkthrough" onClick={() => show('guide')}>
               <CircleHelp />
             </button>
-            <span>{data.admin ? 'Admin' : 'Operator'}</span>
+            <span>{data.user?.role === 'super' ? 'Super admin' : data.admin ? 'Admin' : 'Operator'}</span>
             <button
               title="Sign out"
               aria-label="Sign out"
@@ -236,18 +184,30 @@ function App() {
         ) : page === 'Incident' && c ? (
           <Investigation key={focus + '-' + c.stage} c={c} data={data} command={act} mail={show} go={go} />
         ) : page === 'Admin' && data.admin ? (
-          <Admin data={data} command={act} notify={notify} />
+          <Admin demo={() => go('Demo')} data={data} command={act} notify={notify} />
         ) : (
           <CaseList data={data} open={open} library={page === 'Knowledge base'} />
         )}
-        <footer>IQMRS 2.0 · Training data only · No machine control or material release</footer>
+        <footer>IQMRS 2.1 · Training data only · No machine control or material release</footer>
       </main>
       {modal !== undefined && (
         <Modal
           close={() => show(undefined)}
-          title={modal === 'guide' ? 'Run the demonstration' : 'Email thread · ' + inc(+modal)}
+          title={
+            modal === 'profile'
+              ? 'My profile'
+              : modal === 'inbox'
+                ? 'Notifications'
+                : modal === 'guide'
+                  ? 'Run the demonstration'
+                  : 'Email thread · ' + inc(+modal)
+          }
         >
-          {modal === 'guide' ? (
+          {modal === 'profile' ? (
+            <Accounts data={data} profile />
+          ) : modal === 'inbox' ? (
+            <Inbox data={data} open={open} />
+          ) : modal === 'guide' ? (
             <ol>
               <li>
                 Choose a line and station, then select Start PLC simulator. It records a normal window and a

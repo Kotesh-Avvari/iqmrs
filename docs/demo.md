@@ -1,6 +1,8 @@
 # Three-minute management walkthrough
 
-Sign in as Administrator in IQMRS 2.0. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
+For a screen-share with real email to **your own Gmail**, follow the [browser-only demo](online-demo.md). The steps below show the full server's automated team workflow.
+
+Sign in as Administrator in IQMRS 2.1. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
 
 ## 0:00–0:30 · Show who responds
 
