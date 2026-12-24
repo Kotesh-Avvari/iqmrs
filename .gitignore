@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.eml
+*.csv
+INC-*.json
+lessons.json
+.DS_Store
