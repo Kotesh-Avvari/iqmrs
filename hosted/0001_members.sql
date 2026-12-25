@@ -1,0 +1,4 @@
+CREATE TABLE members (
+ email TEXT PRIMARY KEY, uid TEXT UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL,
+ enabled INTEGER NOT NULL DEFAULT 1, token TEXT, expiry INTEGER, invited INTEGER NOT NULL
+);

@@ -4,6 +4,17 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 pub static MODES: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("catalog.json")).unwrap());
+pub static LAYOUT: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("lines.json")).unwrap());
+impl Station {
+    pub fn label(&self) -> String {
+        format!(
+            "{} OP{}",
+            LAYOUT["lines"][self.line - 1]["name"].as_str().unwrap(),
+            self.op
+        )
+    }
+}
 static RECIPE: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../plc/scenario.json")).unwrap());
 pub type Result<T> = std::result::Result<T, &'static str>;
@@ -51,6 +62,8 @@ pub struct Station {
     pub id: String,
     pub mode: usize,
     pub line: usize,
+    #[serde(default)]
+    pub op: usize,
     pub samples: Vec<Sample>,
     pub rule: Rule,
 }
@@ -109,24 +122,27 @@ impl Incident {
 impl State {
     pub fn initial() -> Self {
         let mut stations = vec![];
-        for i in 0..12 {
-            let mode = i % 3;
-            let line = i / 3 + 1;
+        let end = now();
+        for (i, slot) in LAYOUT["points"].as_array().unwrap().iter().enumerate() {
+            let mode = slot["mode"].as_u64().unwrap() as usize;
+            let line = slot["line"].as_u64().unwrap() as usize;
+            let op = slot["op"].as_u64().unwrap() as usize;
             let code = MODES[mode]["code"].as_str().unwrap();
             let samples = (0..24)
                 .map(|k| {
-                    let r = if k == 23 {
-                        2
-                    } else {
-                        [
-                            2, 1, 3, 2, 4, 2, 1, 2, 3, 2, 1, 3, 2, 1, 2, 3, 1, 2, 4, 3, 2, 3, 1, 2,
-                        ][(k * (i + 1) + i) % 24]
-                    };
+                    let t = k as f64;
+                    let a = i as f64;
+                    let r = (6.0
+                        + 2.15 * (0.62 * t + a * 2.6).sin()
+                        + 1.35 * (t * 1.4 + 0.4 * a).sin()
+                        + 0.85 * (a * 3.7 + 2.7 * t).cos())
+                    .round() as u32;
+                    let r = r.min(9);
                     Sample {
-                        n: 400,
+                        n: 1000,
                         r,
-                        at: now() - (24 - k as i64) * 300,
-                        status: classify(mode, 400, r),
+                        at: end - (24 - k as i64) * 300,
+                        status: classify(mode, 1000, r),
                         source: "Example history".into(),
                     }
                 })
@@ -141,6 +157,7 @@ impl State {
                 id: format!("{code}-0{line}"),
                 mode,
                 line,
+                op,
                 samples,
                 rule,
             })
@@ -152,6 +169,29 @@ impl State {
             run: None,
             audit: vec![],
             revision: 0,
+        }
+    }
+    // Indices identify existing incidents, subscriptions and routes. Never reorder them.
+    pub fn upgrade_layout(&mut self) {
+        let template = Self::initial();
+        assert!(self.stations.len() <= template.stations.len());
+        for (i, new) in template.stations.into_iter().enumerate() {
+            if let Some(s) = self.stations.get_mut(i) {
+                assert_eq!(s.id, new.id);
+                if s.op == 0 {
+                    s.op = new.op;
+                    let last = s.samples.last().map_or(0, |p| p.at);
+                    let idle = !self.cases.iter().any(|c| c.station == i && c.stage < 6);
+                    if idle && last < now() - 7200 {
+                        // Retain genuine samples and case evidence. Re-seed only the training period.
+                        s.samples.retain(|p| p.source != "Example history");
+                        s.samples.extend(new.samples);
+                        s.samples.drain(..s.samples.len().saturating_sub(144));
+                    }
+                }
+            } else {
+                self.stations.push(new);
+            }
         }
     }
     fn enqueue(&mut self, j: usize, event: &str) {
@@ -269,7 +309,7 @@ impl State {
         let kind = field(cmd, "op")?;
         let index = || {
             number(cmd, "station").and_then(|n| {
-                if n < 12 {
+                if (n as usize) < self.stations.len() {
                     Ok(n as usize)
                 } else {
                     Err("Unknown station.")

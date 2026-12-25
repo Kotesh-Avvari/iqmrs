@@ -48,6 +48,12 @@ def exercise(p, temp, inbox):
     p.locator('.loginbox').wait_for()
     capture('sign-in')
     login('admin')
+    assert p.locator('.linepane').count()==4
+    assert p.locator('.route>button').count()==18
+    assert p.locator('.keys button').count()==19
+    click('Expand SPR4.1')
+    assert p.locator('.linepane').count()==1
+    click('All lines')
     click('Walkthrough')
     click('Close')
     click('Admin')
@@ -72,7 +78,7 @@ def exercise(p, temp, inbox):
     click('Pause')
     click('Close')
     click('Start PLC simulator')
-    p.get_by_text('4/8 s', exact=False).first.wait_for(timeout=8000)
+    p.get_by_text('2 rejected of 400', exact=False).first.wait_for(timeout=9000)
     capture('monitor', '.dashboard')
     p.locator('.alert').wait_for(timeout=8000)
     capture('spike', '.dashboard')
@@ -165,6 +171,16 @@ def exercise(p, temp, inbox):
         for width in [1440,1024,820,390,320]:
             p.set_viewport_size(dict(width=width,height=840))
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'), (v,width)
+    p.set_viewport_size(dict(width=1400,height=900))
+    click('Overview')
+    click('SPR4.1 OP7 WS')
+    assert p.get_by_label('Monitor station').input_value()=='14'
+    click('Add sample')
+    click('Record sample')
+    p.locator('.route button.fault[aria-label="SPR4.1 OP7 WS alert"]').wait_for()
+    capture('ws','.dashboard')
+    click('SPR4.1 OP7 WS alert')
+    has('WS check outside limits')
     click('Sign out')
     login('operator')
     assert not p.get_by_role('button', name='Admin').count()

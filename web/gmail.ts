@@ -16,7 +16,8 @@ async function siteCall(body: object) {
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.status !== 'success') {
     if (result?.retryAfterMs) retryAt = Date.now() + result.retryAfterMs;
-    if (result?.status === 'reauthentication_required') throw new Error('Gmail consent required');
+    if (response.status === 401 || result?.status === 'reauthentication_required')
+      throw new Error('Gmail consent required');
     throw Error(
       [
         result?.message ||

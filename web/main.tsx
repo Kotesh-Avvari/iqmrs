@@ -188,7 +188,7 @@ function App() {
         ) : (
           <CaseList data={data} open={open} library={page === 'Knowledge base'} />
         )}
-        <footer>IQMRS 2.1 · Training data only · No machine control or material release</footer>
+        <footer>IQMRS 2.2 · Training data only · No machine control or material release</footer>
       </main>
       {modal !== undefined && (
         <Modal

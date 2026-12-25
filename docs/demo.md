@@ -2,7 +2,9 @@
 
 For a screen-share with real email to **your own Gmail**, follow the [browser-only demo](online-demo.md). The steps below show the full server's automated team workflow.
 
-Sign in as Administrator in IQMRS 2.1. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
+Sign in as Administrator in IQMRS 2.2. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
+
+For the sketch-based walkthrough, follow [SPR4.1 OP7 WS](line-monitoring.md#demonstrate-the-sketch-in-a-minute). For a team exercise with real Gmail, start with [Phase 1](phase-1.md). The demonstration below uses the original leak example at SPR4.1 OP11.
 
 ## 0:00–0:30 · Show who responds
 
@@ -12,13 +14,13 @@ In **Admin → Routing**, select LT-01 and point out the owner, specialist and e
 
 ## 0:30–1:00 · Run the PLC simulator
 
-In **Overview**, select **Line 01 · Leak test · LT-01**. Start the simulator. The first window has two rejects in 400. The next has sixteen. Point out that 4% is eight times the 0.50% baseline and twice the critical threshold.
+In **Overview**, select **SPR4.1 · OP11 · Leak test · LT-01**. Start the simulator. The first window has two rejects in 400. The next has sixteen. Point out that 4% is eight times the 0.50% baseline and twice the critical threshold.
 
 ![Normal inspection window](workflow/monitor.png)
 
 ![Critical inspection window](workflow/spike.png)
 
-Click **Email** immediately. The line supervisor and leak specialist receive the initial alert with an attached failure tree. Leave the thread open until the manager appears on Cc. The ten-second training timer runs on the server.
+Click **Email** immediately. Show the initial alert addressed to the line supervisor and leak specialist with an attached failure tree. In rehearsal, the test inbox captures this message locally. Leave the thread open until the manager appears on Cc. The ten-second training timer runs on the server.
 
 ![Initial alert](workflow/alert-mail.png)
 

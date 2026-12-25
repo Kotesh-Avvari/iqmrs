@@ -51,6 +51,7 @@ export function Investigation({
   mail,
   go,
   demo = false,
+  shared = false,
 }: {
   c: Case;
   data: Data;
@@ -58,6 +59,7 @@ export function Investigation({
   mail: (n: number) => void;
   go: (s: string) => void;
   demo?: boolean;
+  shared?: boolean;
 }) {
   const s = data.plant.stations[c.station],
     m = data.modes[s.mode],
@@ -151,11 +153,11 @@ export function Investigation({
     <>
       <button className="quiet back" onClick={() => go('Incidents')}>
         <ArrowLeft />
-        {demo ? 'Simulator' : 'All incidents'}
+        {shared ? 'Team cases' : demo ? 'Simulator' : 'All incidents'}
       </button>
       <Heading
         name={m.defect}
-        sub={inc(c.id) + '  /  ' + line(s.line) + '  /  ' + s.id + '  /  ' + signal.source}
+        sub={inc(c.id) + '  /  ' + line(s.line) + ' OP' + s.op + '  /  ' + s.id + '  /  ' + signal.source}
         actions={
           <>
             <Quality c={c} s={s} m={m} demo={demo} user={data.user?.email} />
@@ -222,10 +224,16 @@ export function Investigation({
                 {field('owner', 'Incident owner', 'text')}
                 <div className="note">
                   {c.escalated
-                    ? demo
-                      ? 'Escalation recorded for the manager role. Only your own inbox can receive demo mail.'
-                      : 'The deadline passed. The escalation includes the assigned manager.'
-                    : 'Escalation in ' + Math.max(0, c.due - data.now) + ' seconds unless acknowledged.'}
+                    ? shared
+                      ? 'Manager email accepted by Gmail.'
+                      : demo
+                        ? 'Escalation recorded for the manager role. Only your own inbox can receive demo mail.'
+                        : 'The deadline passed. The escalation includes the assigned manager.'
+                    : shared
+                      ? c.due <= data.now
+                        ? 'Escalation due. An administrator can now send the manager email.'
+                        : 'Manager email available in ' + (c.due - data.now) + ' seconds unless acknowledged.'
+                      : 'Escalation in ' + Math.max(0, c.due - data.now) + ' seconds unless acknowledged.'}
                 </div>
               </>
             )}

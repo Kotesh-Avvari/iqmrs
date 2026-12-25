@@ -89,12 +89,18 @@ export function Admin({
               <button onClick={demo}>Run management demo here</button>
             </div>
             <p className="fine">
-              The private site requires its owner’s ChatGPT sign-in. In this installation, the demo can use a
-              Google web client ID. Only your own mailbox receives these training messages.
+              Online Gmail requires ChatGPT sign-in. In this installation, the demo can use a Google web
+              client ID. Only your own mailbox receives these training messages.
             </p>
           </section>
           <aside>
             <h2>Team delivery</h2>
+            <p>
+              <a href={demoSite + '/?team=1'} target="_blank" rel="noreferrer">
+                Open the online team console
+              </a>{' '}
+              for invitations and confirmed team sends.
+            </p>
             <p>
               {data.sender
                 ? 'SMTP sender · ' + data.sender
@@ -110,7 +116,7 @@ export function Admin({
               <button key={i} onClick={() => select(i)} aria-pressed={i === index}>
                 <code>{s.id}</code>
                 <span>
-                  {line(s.line)} · {data.modes[s.mode].name}
+                  {line(s.line)} · OP{s.op} · {data.modes[s.mode].name}
                 </span>
                 {s.rule.enabled ? <Mail /> : <ChevronRight />}
               </button>
@@ -122,7 +128,7 @@ export function Admin({
               <code>{station.id}</code>
             </div>
             <p>
-              {line(station.line)} · {mode.name} · Applies to new incidents
+              {line(station.line)} · OP{station.op} · {mode.name} · Applies to new incidents
             </p>
             <form
               onSubmit={(e) => {

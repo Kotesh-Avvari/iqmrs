@@ -42,6 +42,13 @@ def exercise(p, folder, inbox):
     click('Create invitation')
     code=p.locator('.note code').inner_text()
     assert len(code)==32
+    assert inbox.messages[0]['To']==email and code in inbox.messages[0].get_body().get_content()
+    p.once("dialog",lambda d:d.accept())
+    click("Resend")
+    p.wait_for_function("old=>document.querySelector('.note code')?.innerText?.length===32 && document.querySelector('.note code').innerText!==old",arg=code)
+    post('account',dict(op='activate',email=email,code=code,password='temporary test password'),401)
+    code=p.locator('.note code').inner_text()
+    assert code in inbox.messages[-1].get_body().get_content()
     check_width()
     expired = dict(op='invite',email='expired@example.invalid',name='Expired',role='operator')
     stale = p.request.post(url+'/api/account',headers={'x-iqmrs':'1'},data=expired).json()['invite']
@@ -49,9 +56,10 @@ def exercise(p, folder, inbox):
         db.execute('update accounts set expires=0 where email=?',(expired['email'],))
     post('account',dict(op='activate',email=expired['email'],code=stale,password='temporary test password'),401)
     click('Sign out')
-    p.select_option('[name=username]','activate')
-    p.fill('[name=email]',email)
-    p.fill('[name=code]',code)
+    p.goto(url+'/?activate=1#invite='+code+'&email='+email)
+    p.wait_for_selector('[name=code]')
+    assert p.input_value('[name=code]')==code and p.input_value('[name=email]')==email
+    assert '#' not in p.url
     password='private-example-activated'
     p.fill('[name=password]',password)
     click('Activate account')
@@ -71,8 +79,8 @@ def exercise(p, folder, inbox):
     p.fill('[name=email]',email)
     click('Request code')
     p.locator('[name=code]').wait_for()
-    assert len(inbox.messages)==1 and inbox.messages[0]['To']==email
-    pin=re.search(r'\b[0-9]{6}\b',inbox.messages[0].get_body().get_content())[0]
+    assert len(inbox.messages)==4 and inbox.messages[-1]['To']==email
+    pin=re.search(r'\b[0-9]{6}\b',inbox.messages[-1].get_body().get_content())[0]
     p.fill('[name=code]',pin)
     click('Sign in')
     click('Management demo')
@@ -83,6 +91,9 @@ def exercise(p, folder, inbox):
     click('Trigger spike')
     p.get_by_text('Manager escalation triggered.',exact=True).wait_for(timeout=13000)
     check_width()
+    if os.getenv('CAPTURES'):
+        p.mouse.move(0,0)
+        p.screenshot(path=str(Path(os.environ['CAPTURES'])/'rehearsal.png'))
     click('Open incident')
     click('Acknowledge')
     click('Use example')
@@ -114,7 +125,7 @@ def exercise(p, folder, inbox):
     click('Notifications')
     p.get_by_text('0 unread',exact=False).first.wait_for()
     click('Close')
-    assert len(inbox.messages)==1
+    assert len(inbox.messages)==4
     # Test browser OAuth and transmission only with a synthetic provider.
     import json
     import base64

@@ -51,14 +51,21 @@ impl Config {
             .is_some_and(|g| g.allow.iter().any(|a| a.eq_ignore_ascii_case(address)))
     }
     pub fn send_pin(&self, to: &str, pin: &str) -> Result<()> {
+        self.account_mail(
+            to,
+            "IQMRS sign-in code",
+            format!(
+                "Your IQMRS sign-in code is {pin}. It expires in five minutes. Do not share it."
+            ),
+        )
+    }
+    fn account_mail(&self, to: &str, subject: &str, body: String) -> Result<()> {
         let sender = self.sender().unwrap_or("iqmrs@example.invalid");
         let msg = Message::builder()
             .from(sender.parse().map_err(|_| "Address")?)
             .to(to.parse().map_err(|_| "Address")?)
-            .subject("IQMRS sign-in code")
-            .body(format!(
-                "Your IQMRS sign-in code is {pin}. It expires in five minutes. Do not share it."
-            ))
+            .subject(subject)
+            .body(body)
             .map_err(|_| "Message")?;
         let relay = if let Some(g) = &self.gmail {
             if !g.allow.iter().any(|a| a.eq_ignore_ascii_case(to)) {
@@ -79,6 +86,60 @@ impl Config {
             .send(&msg)
             .map_err(|_| "Delivery")?;
         Ok(())
+    }
+    pub fn invite(&self, to: &str, code: &str) -> &'static str {
+        if self.gmail.is_none() && self.local.is_none() {
+            return "Manual code only · no mail service configured";
+        }
+        if self.gmail.is_some() && !self.allowed(to) {
+            return "Not sent · address is outside the approved recipient list";
+        }
+        let origin = env::var("IQMRS_PUBLIC_URL")
+            .ok()
+            .and_then(|v| reqwest::Url::parse(&v).ok())
+            .filter(|u| {
+                u.scheme() == "https"
+                    && u.host_str().is_some_and(|h| {
+                        !h.ends_with(".preview.chatgpt.site")
+                            && !h.ends_with("--preview.chatgpt.site")
+                            && h != "localhost"
+                    })
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.path() == "/"
+                    && u.query().is_none()
+                    && u.fragment().is_none()
+            });
+        let instructions = if let Some(url) = origin {
+            let fields = reqwest::Url::parse_with_params(
+                "https://example.invalid/",
+                [("invite", code), ("email", to)],
+            )
+            .unwrap();
+            format!(
+                "Open this single-use link to set your password.\n{url}#{}",
+                fields.query().unwrap()
+            )
+        } else {
+            if self.gmail.is_some() {
+                return "Not sent · configure IQMRS_PUBLIC_URL with your shared HTTPS address";
+            }
+            format!("Choose Accept invitation on your training server and enter this code.\n{code}")
+        };
+        let body = format!(
+            "An administrator created an IQMRS profile for {to}.\n\n{instructions}\n\nThis invitation expires in 24 hours. Do not forward it. If unexpected, ignore it and contact your administrator."
+        );
+        if self
+            .account_mail(to, "Activate your IQMRS account", body)
+            .is_err()
+        {
+            return "Unconfirmed · check the sender before resending";
+        }
+        if self.gmail.is_some() {
+            "Accepted by Gmail"
+        } else {
+            "Test inbox only · no external email"
+        }
     }
     pub fn mode(&self, r: &Rule) -> String {
         if r.enabled {
@@ -161,7 +222,7 @@ fn tree(station: &Station) -> String {
 }
 impl Job {
     pub fn test(id: usize, s: &Station, transport: String) -> Self {
-        Self{id,case:0,station:s.id.clone(),event:"Routing test".into(),at:now(),to:s.rule.to.clone(),cc:copy(&s.rule,true),transport,status:"Queued".into(),error:String::new(),subject:format!("[IQMRS TEST] Line {:02} / {} / Routing test",s.line,s.id),body:"This is a routing test for the line owner, specialist and escalation contact. No action is required.".into(),tree:tree(s),attempts:0}
+        Self{id,case:0,station:s.id.clone(),event:"Routing test".into(),at:now(),to:s.rule.to.clone(),cc:copy(&s.rule,true),transport,status:"Queued".into(),error:String::new(),subject:format!("[IQMRS TEST] {} / {} / Routing test",s.label(),s.id),body:"This is a routing test for the line owner, specialist and escalation contact. No action is required.".into(),tree:tree(s),attempts:0}
     }
     pub fn new(id: usize, s: &Station, c: &Incident, event: &str) -> Self {
         let mut job = Self::test(id, s, c.transport.clone());
@@ -172,8 +233,12 @@ impl Job {
         let x = c.signals.last().unwrap();
         let name = MODES[s.mode]["defect"].as_str().unwrap();
         job.subject = format!(
-            "[IQMRS DEMO] INC-{:04} / Line {:02} / {} / {} / {}",
-            c.id, s.line, s.id, name, event
+            "[IQMRS DEMO] INC-{:04} / {} / {} / {} / {}",
+            c.id,
+            s.label(),
+            s.id,
+            name,
+            event
         );
         let status = match c.stage {
             0 if c.escalated => "Acknowledgement overdue. The manager has joined this thread.",

@@ -1,6 +1,6 @@
 # Demonstrate a real alert from the browser
 
-[Open the private IQMRS management demo](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site). Sign in with the ChatGPT account that owns this site. The owner can share their screen. This URL does not grant coworkers access to the full application.
+[Open the IQMRS management demo](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site). The rehearsal is publicly accessible with simulated data. Sign in with ChatGPT for Gmail. For shared cases and colleague invitations, follow the [team console guide](phase-1.md).
 
 ## Before the meeting
 
@@ -11,23 +11,24 @@
 
 ## During the meeting
 
-![Simulator and normal leak-test trend](workflow/rehearsal.png)
+![Simulator after a leak-test spike in the built-in management rehearsal](workflow/rehearsal.png)
 
-1. Select **Open simulator**. Keep Line 01, Leak test. Choose **Run normal window**. Two rejects out of 400 give a 0.50% rate. No alert is sent.
+1. Select **Open simulator**. Choose SPR4.1 · OP11 · Leak test. Choose **Run normal window**. Two rejects out of 400 give a 0.50% rate. No alert is sent.
 2. Select **Send one real alert to** your address and click **Trigger spike & email me**. Sixteen rejects out of 400 give 4.00%, twice the training critical limit. Show the alert, Gmail ID and the written failure tree in the message. If you triggered a spike without arming delivery, use **Email alert to myself**.
-3. Leave the incident unacknowledged for ten seconds. The manager role is added to the demo timeline. Click **Email escalation to myself** to demonstrate the follow-up. No manager or colleague receives it. The private site requires a separate click for each write.
+3. Leave the incident unacknowledged for ten seconds. The manager role is added to the demo timeline. Click **Email escalation to myself** to demonstrate the follow-up. No manager or colleague receives it. The online site requires a separate click for each write.
 4. Click **Open incident → Acknowledge → Use example → Start investigation**. Play **Listen**, read the **Guide** or select **Diagram**. Choose **Pass → Use example → Confirm cause**. The sample evidence links a worn guide to seal damage.
 5. Select **Review validation plan → Use failed trial → Evaluate results**. The case reopens. Confirm the evidence again, select **Alternative action** and review the new checks. Choose **Use example → Evaluate results**. Both training samples must pass.
 6. At **Quality review**, choose **Use example**, check approval and select **Approve & close**. **Quality tools & 8D → Print / PDF** gives a report. Open **Email thread** for the optional closure email. **Lessons** shows what was approved.
 7. **Reset demo** clears the case and visible delivery log. It leaves accepted emails in Gmail and preserves this tab's lesson list until reload. Switching checkpoints starts a fresh case. **Disconnect demo** clears the active sender in this tab. Revoke the integration separately in ChatGPT Settings if needed.
 
-The site is private and uses synthetic data. It has connector-wide Gmail read and write permission when authorized. The server invokes only profile lookup and self-addressed send. It does not read messages. It stores a visitor ID, request ID and timestamp for duplicate protection. Browser-entered notes, invite codes and real plant records are never used to compose site emails. The site includes the tree inline. The regular application can attach it as a file on automatic team email.
+The self-addressed rehearsal uses Gmail profile lookup and sending. The app does not read email messages. It stores a visitor ID, request ID and timestamp to avoid duplicate sends. The separate team console stores shared profiles, routes, cases and delivery receipts. It uses explicit confirmation for invitations and routed messages. Browser email includes the tree inline. The installed service attaches a file.
 
 ## Which version to use
 
 | Goal | Entry point | Delivery |
 | --- | --- | --- |
-| Show real mail without a download | Private site above | Signed-in owner's Gmail, one explicit send per event |
+| Show real mail without a download | Management simulator | Signed-in visitor’s Gmail, one explicit send per event |
+| Invite colleagues and investigate together online | [Team console](phase-1.md) | Confirmed invitations, alerts, overdue and closure messages |
 | Manage named accounts and rehearse a team workflow | Full IQMRS server, Admin → People | Local inbox until an approved server sender is configured |
 | Send unattended alerts to the responsible team | Full server, Admin → Routing | Gmail SMTP to approved addresses, with an optional mobile channel for opted-in recipients |
 | Use your own OAuth project without Sites | Full server, Admin → Gmail & demo → Run management demo here → Admin | Browser-based Google consent and self-addressed demo sends only |

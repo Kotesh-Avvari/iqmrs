@@ -1,6 +1,6 @@
 import catalog from '../src/catalog.json';
 import recipe from '../plc/scenario.json';
-import { type Point, type Case, type RecordData, type Data, line, inc } from './domain';
+import { type Point, type Case, type RecordData, type Data, layout, line, inc } from './domain';
 import { decisionText, type Envelope } from './gmail';
 export const modes = catalog;
 export const now = () => Math.floor(Date.now() / 1000);
@@ -14,19 +14,35 @@ const point = (r: number, at: number, base: number): Point => ({
   source: 'PLC simulator',
 });
 export function initial(index: number): Data {
-  const m = catalog[index % 3],
-    number = Math.floor(index / 3) + 1;
-  const station = {
-    mode: index % 3,
-    line: number,
-    id: m.code + '-0' + number,
-    rule: { to: 'Line owner', cc: m.name + ' specialist', manager: 'Quality manager', enabled: false },
-    samples: [2, 3, 1, 3, 2, 1, 2, 1, 3, 2, 2, 3, 1, 2, 4, 2, 1, 2, 3, 1, 2, 3, 1, 2].map((r, i) =>
-      point(r, now() - 300 * (24 - i), m.base),
-    ),
-  };
+  const end = now();
+  const stations = layout.points.map(({ mode, line, op }, i) => {
+    const m = catalog[mode];
+    return {
+      mode,
+      line,
+      op,
+      id: m.code + '-0' + line,
+      rule: { to: 'Line owner', cc: m.name + ' specialist', manager: 'Quality manager', enabled: false },
+      samples: Array.from({ length: 24 }, (_, k) => ({
+        n: 1000,
+        r: Math.min(
+          9,
+          Math.round(
+            6 +
+              2.15 * Math.sin(0.62 * k + i * 2.6) +
+              1.35 * Math.sin(k * 1.4 + 0.4 * i) +
+              0.85 * Math.cos(i * 3.7 + 2.7 * k),
+          ),
+        ),
+        at: end - 300 * (24 - k),
+        status: 'Normal',
+        source: 'Example history',
+      })),
+    };
+  });
+  stations.unshift(...stations.splice(index, 1));
   return {
-    plant: { stations: [station], cases: [], jobs: [], audit: [], revision: 0, run: null },
+    plant: { stations, cases: [], jobs: [], audit: [], revision: 0, run: null },
     modes,
     now: now(),
     admin: true,
@@ -70,7 +86,7 @@ export function message(d: Data, event: string): Envelope {
   const s = d.plant.stations[0],
     m = modes[s.mode],
     c = d.plant.cases[0];
-  const subject = `[IQMRS DEMO] ${line(s.line)} / ${s.id} / ${event}`;
+  const subject = `[IQMRS DEMO] ${line(s.line)} OP${s.op} / ${s.id} / ${event}`;
   const body = [
     'IQMRS · Management demonstration',
     subject,
@@ -93,7 +109,7 @@ export function message(d: Data, event: string): Envelope {
   ].join('\n');
   return {
     event,
-    index: (s.line - 1) * 3 + s.mode,
+    index: layout.points.findIndex((p) => p.line === s.line && p.mode === s.mode),
     subject,
     body,
     tree: event === 'Test' ? '' : decisionText(m),

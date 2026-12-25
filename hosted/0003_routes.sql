@@ -1,0 +1,1 @@
+CREATE TABLE routes (slot INTEGER PRIMARY KEY, owner TEXT NOT NULL, manager TEXT NOT NULL);

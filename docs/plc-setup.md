@@ -2,6 +2,8 @@
 
 The Rust rehearsal uses its own simulator. These instructions cover the separate Python counter monitor and its optional offline-edition view. Plant readings never trigger rehearsal emails.
 
+See [the current four-line station map](line-monitoring.md) for the 19 example parameter assignments. For the pilot, select one parameter at one OP and verify its denominator independently. The older offline edition uses different station labels.
+
 **Pilot scope** — one station, two read-only counters, a local dashboard and no machine commands.
 
 The original `index.html` is a self-contained demonstration. It always shows simulated data. For a machine connection, run the **station monitor** in the [plc folder](../plc) on an approved computer at the plant. It reads the counters through **OPC UA**, an industrial data interface. A PLC can provide that interface directly, or an existing plant gateway can provide it on the PLC's behalf.

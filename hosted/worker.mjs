@@ -1,3 +1,4 @@
+import { team } from './team.mjs';
 // The build embeds the static UI and approved sample messages. No client-provided recipients or MIME.
 const connector = 'connector_2128aebfecb84f64a069897515042a44';
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -19,7 +20,7 @@ function address(response) {
 }
 export async function gmail(request, env, ctx, messages) {
   const user = request.headers.get('oai-authenticated-user-id');
-  if (!user) return error('Sign in to the private site first.', 401);
+  if (!user) return error('Sign in with ChatGPT to connect Gmail.', 401);
   if (
     request.method !== 'POST' ||
     request.headers.get('origin') !== new URL(request.url).origin ||
@@ -38,7 +39,7 @@ export async function gmail(request, env, ctx, messages) {
     event !== 'Profile' &&
     (!Number.isInteger(index) ||
       index < 0 ||
-      index >= 12 ||
+      index >= messages.length ||
       !['Test', 'Alert', 'Escalation', 'Closure'].includes(event) ||
       typeof email !== 'string' ||
       !/^[a-f0-9-]{36}$/.test(requestId))
@@ -77,6 +78,7 @@ export async function gmail(request, env, ctx, messages) {
 export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
+    if (path === '/api/team') return team(request, env, ctx, messages, logic);
     if (path === '/api/gmail') return gmail(request, env, ctx, messages);
     const item = assets[path === '/' ? '/index.html' : path];
     if (!item || !['GET', 'HEAD'].includes(request.method)) return new Response('Not found', { status: 404 });

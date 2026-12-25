@@ -92,3 +92,39 @@ fn invalid_or_duplicate_addresses_are_rejected() {
         assert!(cfg.validate(&rule).is_err());
     }
 }
+
+#[test]
+fn line_mapping_and_legacy_routes_survive_restart() {
+    let mut p = State::initial();
+    assert_eq!(p.stations.len(), 19);
+    assert!(
+        p.stations
+            .iter()
+            .all(|s| s.samples.iter().all(|a| a.status == "Normal"))
+    );
+    p.stations.truncate(12);
+    for s in &mut p.stations {
+        s.op = 0
+    }
+    p.stations[0].rule.to = "fixture@example.invalid".into();
+    p.apply(
+        &json!({"op":"sample","station":0,"n":400,"r":16}),
+        true,
+        &sandbox(),
+    )
+    .unwrap();
+    p.upgrade_layout();
+    p.upgrade_layout();
+    assert_eq!(p.stations[0].rule.to, "fixture@example.invalid");
+    assert_eq!(p.stations[p.cases[0].station].label(), "SPR4.1 OP11");
+    assert_eq!(p.stations.len(), 19);
+    assert_eq!(p.stations[14].label(), "SPR4.1 OP7");
+    p.apply(
+        &json!({"op":"sample","station":14,"n":400,"r":16}),
+        true,
+        &sandbox(),
+    )
+    .unwrap();
+    assert!(p.jobs[1].subject.contains("SPR4.1 OP7"));
+    assert!(p.jobs[1].tree.contains("WS"));
+}

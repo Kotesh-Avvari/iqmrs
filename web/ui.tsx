@@ -90,6 +90,28 @@ export function Tree({
   const b = onPick ? branch : view;
   const pick = onPick || select;
   const i = ['leak', 'torque', 'press'].indexOf(mode.key);
+  useEffect(
+    () => () => {
+      if (i < 0) window.speechSynthesis?.cancel();
+    },
+    [i],
+  );
+  function speak() {
+    if (i >= 0) return playing ? a.current?.pause() : a.current?.play().catch(() => error(true));
+    if (!window.speechSynthesis) return error(true);
+    window.speechSynthesis.cancel();
+    if (playing) return play(false);
+    const voice = new SpeechSynthesisUtterance(
+      [mode.question, mode.instruction, ...mode.paths.flatMap((p) => [p[0], p[2], p[3]])].join('. '),
+    );
+    voice.onend = () => play(false);
+    voice.onerror = () => {
+      play(false);
+      error(true);
+    };
+    play(true);
+    window.speechSynthesis.speak(voice);
+  }
   return (
     <section className="tree">
       <div className="between">
@@ -103,16 +125,12 @@ export function Tree({
             Guide
           </button>
         </div>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => (playing ? a.current?.pause() : a.current?.play().catch(() => error(true)))}
-        >
+        <button type="button" className="quiet" onClick={speak}>
           {playing ? <Pause /> : <AudioLines />}
-          {playing ? 'Pause' : 'Listen'}
+          {playing ? (i < 0 ? 'Stop' : 'Pause') : 'Listen'}
         </button>
         <audio
-          src={'/' + i + '.mp3'}
+          src={i >= 0 ? '/' + i + '.mp3' : undefined}
           preload="none"
           ref={a}
           onPlay={() => play(true)}
@@ -314,7 +332,7 @@ export function CaseList({
             <span>
               <b>{library ? c.work.cause : data.modes[s.mode].defect}</b>
               <small>
-                {line(s.line)} · {s.id} · {time(c.events[0].at)}
+                {line(s.line)} · OP{s.op} · {s.id} · {time(c.events[0].at)}
               </small>
             </span>
             <span>{library ? c.work.lesson : stages[c.stage]}</span>

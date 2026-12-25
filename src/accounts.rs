@@ -22,6 +22,7 @@ pub fn initialize(db: &Connection) {
  invite TEXT,expires INTEGER,active INTEGER NOT NULL DEFAULT 1,phone TEXT UNIQUE,
  station INTEGER,channel TEXT);
  CREATE TABLE IF NOT EXISTS mobile_log(job INTEGER, email TEXT, channel TEXT, accepted INTEGER, at INTEGER);
+ CREATE TABLE IF NOT EXISTS invitations(email TEXT PRIMARY KEY,attempt TEXT NOT NULL,at INTEGER NOT NULL,status TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS access_log(at INTEGER,actor TEXT,action TEXT,account TEXT);",
     )
     .unwrap();
@@ -177,10 +178,10 @@ pub async fn people(State(app): State<Shared>, h: HeaderMap) -> Resp {
     let db = app.db.lock().unwrap();
     let mut stmt = db
         .prepare(
-            "SELECT email,name,role,active,hash IS NOT NULL,expires FROM accounts ORDER BY name",
+            "SELECT email,name,role,active,hash IS NOT NULL,expires,(SELECT status FROM invitations WHERE invitations.email=accounts.email),(SELECT at FROM invitations WHERE invitations.email=accounts.email) FROM accounts ORDER BY name",
         )
         .map_err(|_| DB_ERROR)?;
-    let rows=stmt.query_map([],|r|Ok(json!({"email":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"active":r.get::<_,bool>(3)?,"joined":r.get::<_,bool>(4)?,"expires":r.get::<_,Option<i64>>(5)?}))).map_err(|_|DB_ERROR)?;
+    let rows=stmt.query_map([],|r|Ok(json!({"email":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"active":r.get::<_,bool>(3)?,"joined":r.get::<_,bool>(4)?,"expires":r.get::<_,Option<i64>>(5)?,"delivery":r.get::<_,Option<String>>(6)?,"sentAt":r.get::<_,Option<i64>>(7)?}))).map_err(|_|DB_ERROR)?;
     let mut users = Vec::new();
     if person.admin() {
         for row in rows {
@@ -212,24 +213,38 @@ fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
         return Err(FORBIDDEN);
     }
     let mut out = json!({});
+    let mut invite = None;
     match op {
-        "invite" => {
-            let name = input(v, "name")?;
-            let role = input(v, "role")?;
-            if role != "operator" && !(super_admin && matches!(role, "admin" | "super")) {
-                return Err(FORBIDDEN);
-            }
+        "invite" | "resend" => {
             let code = Uuid::new_v4().simple().to_string();
             let hash = hash_password(&code)?;
-            let n=tx.execute("INSERT INTO accounts(email,name,role,invite,expires) VALUES(?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET invite=excluded.invite,expires=excluded.expires,name=excluded.name,role=excluded.role,active=1 WHERE accounts.hash IS NULL",params![email,name,role,hash,now()+86400]).map_err(|_|DB_ERROR)?;
-            if n == 0 {
-                return Err(invalid("This account has already been activated."));
+            if op == "invite" {
+                let name = input(v, "name")?;
+                let role = input(v, "role")?;
+                if role != "operator" && !(super_admin && matches!(role, "admin" | "super")) {
+                    return Err(FORBIDDEN);
+                }
+                let n=tx.execute("INSERT OR IGNORE INTO accounts(email,name,role,invite,expires) VALUES(?,?,?,?,?)",params![email,name,role,hash,now()+86400]).map_err(|_|DB_ERROR)?;
+                if n == 0 {
+                    return Err(invalid(
+                        "Profile already exists. Use Resend for a pending invitation.",
+                    ));
+                }
+            } else {
+                let n=tx.execute("UPDATE accounts SET invite=?,expires=? WHERE email=? AND hash IS NULL AND active=1",params![hash,now()+86400,email]).map_err(|_|DB_ERROR)?;
+                if n == 0 {
+                    return Err(invalid(
+                        "Only enabled, pending profiles can be invited again.",
+                    ));
+                }
             }
-            out = json!({"invite":code});
+            let attempt = Uuid::new_v4().to_string();
+            tx.execute("INSERT OR REPLACE INTO invitations VALUES(?,?,?,'Unconfirmed · check the sender before resending')",params![email,attempt,now()]).map_err(|_|DB_ERROR)?;
+            invite = Some((code, attempt));
         }
         "disable" | "enable" if role.is_some() => {
             tx.execute(
-                "UPDATE accounts SET active=? WHERE email=?",
+                "UPDATE accounts SET active=?1,invite=CASE WHEN ?1 THEN invite ELSE NULL END,expires=CASE WHEN ?1 THEN expires ELSE NULL END WHERE email=?2",
                 params![op == "enable", email],
             )
             .map_err(|_| DB_ERROR)?;
@@ -243,6 +258,21 @@ fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
     .map_err(|_| DB_ERROR)?;
     tx.commit().map_err(|_| DB_ERROR)?;
     drop(db);
+    if let Some((code, attempt)) = invite {
+        let status = app.config.invite(&email, &code);
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE invitations SET status=? WHERE email=? AND attempt=?",
+                params![status, email, attempt],
+            )
+            .map_err(|_| DB_ERROR)?;
+        out = json!({"delivery":status});
+        if app.config.gmail.is_none() {
+            out["invite"] = json!(code);
+        }
+    }
     if op == "disable" {
         let mut auth = app.auth.lock().unwrap();
         auth.sessions.retain(|_, (p, _)| p.email != email);
@@ -516,7 +546,12 @@ pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Valu
         throttle(&app)?
     }
     match op {
-        "invite" | "enable" | "disable" => manage(&app, &h, &v, op),
+        "invite" | "resend" | "enable" | "disable" => {
+            let operation = op.to_owned();
+            tokio::task::spawn_blocking(move || manage(&app, &h, &v, &operation))
+                .await
+                .map_err(|_| DB_ERROR)?
+        }
         "activate" => activate(&app, &h, &v),
         "challenge" => challenge(app, &h, &v).await,
         "verify" => verify(app, &h, &v).await,
@@ -525,7 +560,9 @@ pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Valu
             let p = app.person(&h)?;
             let station = v["station"]
                 .as_u64()
-                .filter(|s| *s < 12)
+                .filter(|s| {
+                    (*s as usize) < crate::model::LAYOUT["points"].as_array().unwrap().len()
+                })
                 .ok_or(invalid("Invalid checkpoint."))?;
             let channel = input(&v, "channel")?;
             if channel != "off"
@@ -616,7 +653,7 @@ pub async fn suggest(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Valu
     let model = env("IQMRS_OLLAMA_MODEL").ok_or(PROVIDER)?;
     let mode = v["mode"]
         .as_u64()
-        .filter(|m| *m < 3)
+        .filter(|m| (*m as usize) < crate::model::MODES.as_array().unwrap().len())
         .ok_or(invalid("Unknown checkpoint."))? as usize;
     let evidence = input(&v, "observation")?;
     let prompt = format!(

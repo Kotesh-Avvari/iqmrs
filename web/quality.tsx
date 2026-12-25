@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Printer, ClipboardList } from 'lucide-react';
-import { type Case, type Mode, type Station, inc, pct, rate } from './domain';
+import { type Case, type Mode, type Station, inc, pct, rate, line } from './domain';
 import { Modal } from './ui';
 const bones = ['People', 'Machine', 'Method', 'Material', 'Measurement', 'Environment'];
 export function Quality({
@@ -56,7 +56,19 @@ export function Quality({
     trial = w.trial;
   const docs = [
     ['D1 · Team', w.owner],
-    ['D2 · Problem', m.defect + ' at ' + s.id + ' · ' + pct(rate(c.signals[0])) + ' rejected'],
+    [
+      'D2 · Problem',
+      m.defect +
+        ' at ' +
+        line(s.line) +
+        ' OP' +
+        s.op +
+        ' / ' +
+        s.id +
+        ' · ' +
+        pct(rate(c.signals[0])) +
+        ' rejected',
+    ],
     ['D3 · Containment', w.hold],
     ['D4 · Cause and evidence', [w.cause, w.evidence].filter(Boolean).join('. ')],
     ['D5 · Corrective action', w.action],
@@ -86,8 +98,8 @@ export function Quality({
               </button>
             </div>
             <p>
-              {c.stage === 6 ? 'Approved training case' : 'Draft · investigation in progress'} · {s.id} ·{' '}
-              {inc(c.id)}
+              {c.stage === 6 ? 'Approved training case' : 'Draft · investigation in progress'} ·{' '}
+              {line(s.line)} OP{s.op} · {s.id} · {inc(c.id)}
             </p>
             <dl>
               {docs.map(([k, v]) => (

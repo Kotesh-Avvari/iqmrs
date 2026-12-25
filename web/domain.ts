@@ -1,3 +1,5 @@
+import layout from '../src/lines.json';
+export { layout };
 export type Mode = {
   name: string;
   key: string;
@@ -10,7 +12,7 @@ export type Mode = {
 };
 export type Point = { at: number; n: number; r: number; status: string; source: string };
 export type Rule = { to: string; cc: string; manager: string; enabled: boolean };
-export type Station = { id: string; line: number; mode: number; rule: Rule; samples: Point[] };
+export type Station = { id: string; line: number; op: number; mode: number; rule: Rule; samples: Point[] };
 export type Job = {
   id: number;
   case: number;
@@ -87,7 +89,7 @@ export const stages = [
   'Quality review',
   'Closed',
 ];
-export const line = (n: number) => 'Line ' + String(n).padStart(2, '0');
+export const line = (n: number) => layout.lines[n - 1].name;
 export const inc = (n: number) => 'INC-' + String(n).padStart(4, '0');
 export const kb = (n: number) => inc(n).replace('INC', 'KB');
 export const fmt = (n: number) => n.toLocaleString('en-US');
@@ -112,11 +114,12 @@ export function exportCSV(stations: Station[]) {
   save(
     'inspections.csv',
     [
-      'line,station,utc,inspections,rejects,percent,status,source',
+      'line,operation,station,utc,inspections,rejects,percent,status,source',
       ...stations.flatMap((s) =>
         s.samples.map((x) =>
           [
-            s.line,
+            line(s.line),
+            'OP' + s.op,
             s.id,
             new Date(x.at * 1000).toISOString(),
             x.n,

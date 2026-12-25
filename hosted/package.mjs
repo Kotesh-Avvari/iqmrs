@@ -29,19 +29,29 @@ const result = await build({
 const logic = await import(
   'data:text/javascript;base64,' + Buffer.from(result[0].output[0].code).toString('base64')
 );
-const messages = Array.from({ length: 12 }, (_, index) => {
+const messages = Array.from({ length: logic.initial(0).plant.stations.length }, (_, index) => {
   const d = logic.initial(index);
   logic.windowReading(d, true);
   return Object.fromEntries(
     ['Test', 'Alert', 'Escalation', 'Closure'].map((event) => [event, logic.message(d, event)]),
   );
 });
+const worker = await build({
+  logLevel: 'error',
+  build: { write: false, lib: { entry: 'hosted/worker.mjs', formats: ['es'] } },
+});
+const engine = await build({
+  logLevel: 'error',
+  build: { write: false, lib: { entry: 'web/rehearsal.ts', name: 'logic', formats: ['iife'] } },
+});
 writeFileSync(
   root + '/worker/index.js',
-  readFileSync('hosted/worker.mjs', 'utf8') +
+  worker[0].output[0].code +
+    '\n' +
+    engine[0].output[0].code +
     '\nconst messages=' +
     JSON.stringify(messages) +
-    '\nconst assets=' +
+    ';\nconst assets=' +
     JSON.stringify(assets) +
-    '\n',
+    ';\n',
 );

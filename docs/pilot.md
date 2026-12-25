@@ -2,6 +2,10 @@
 
 The decision is whether to assign staff time and authorize read-only access to one station's records. A production deployment would require a separate decision.
 
+## Readiness before the pilot
+
+Review the [example station map](line-monitoring.md) with Production and Quality. Confirm actual OP counts, WS and VS terminology, the two example OP9 checks, parameter-specific limits and ownership. Test [Phase 1 invitations and email](phase-1.md) with consenting training accounts. Record receipt, acknowledgement and closure times separately. The public simulator and the team database must contain training records only.
+
 ## Why run it
 
 Teams report delays in escalating issues and confirming their causes. A common incident record would give a shift owner the latest inspection counts, the failure-specific checks and prior resolutions. The pilot will establish whether this reduces time to diagnosis without weakening validation.

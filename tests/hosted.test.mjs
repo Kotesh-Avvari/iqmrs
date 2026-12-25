@@ -11,7 +11,7 @@ const result = await build({
 const logic = await import(
   'data:text/javascript;base64,' + Buffer.from(result[0].output[0].code).toString('base64')
 );
-const messages = Array.from({ length: 12 }, (_, i) => {
+const messages = Array.from({ length: 19 }, (_, i) => {
   const d = logic.initial(i);
   logic.windowReading(d, false);
   assert.equal(d.plant.cases.length, 0);
@@ -83,7 +83,7 @@ test('Real sends require sign-in, a matching mailbox and same-origin POST', asyn
   assert.equal(sent.length, 0);
 });
 test('Mock connector sends the correct tree once to self for every checkpoint', async () => {
-  for (let index = 0; index < 12; index++) {
+  for (let index = 0; index < 19; index++) {
     const args = { event: 'Alert', index, requestId: crypto.randomUUID(), email };
     const r = await call(args);
     assert.equal((await r.json()).status, 'success');
@@ -91,15 +91,17 @@ test('Mock connector sends the correct tree once to self for every checkpoint', 
     assert.equal(m.to, 'me');
     assert.equal(m.cc, undefined);
     assert.match(m.payload.body.content, /16 of 400/);
-    assert.ok(m.payload.body.content.includes(logic.modes[index % 3].question));
+    assert.ok(
+      m.payload.body.content.includes(logic.modes[logic.initial(index).plant.stations[0].mode].question),
+    );
     assert.equal((await call(args)).status, 409);
   }
-  assert.equal(sent.length, 12);
+  assert.equal(sent.length, 19);
 });
 test('A provider failure never becomes a success and the request is never replayed', async () => {
   fail = true;
   const args = { event: 'Escalation', index: 0, requestId: crypto.randomUUID(), email };
   assert.equal((await (await call(args)).json()).status, 'tool_error');
   assert.equal((await call(args)).status, 409);
-  assert.equal(sent.length, 13);
+  assert.equal(sent.length, 20);
 });

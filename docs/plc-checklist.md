@@ -4,6 +4,8 @@ Use this sheet with the line supervisor, Quality and Automation. Keep the comple
 
 **Station** ____________________  **Line** __________  **Product family** ____________________
 
+**OP number** __________  **Parameter and units** ____________________  **Reject definition** ____________________
+
 **Date / shift** _______________  **Trial owner** ____________________  **Quality reviewer** ____________________
 
 ## Before connecting

@@ -14,7 +14,7 @@ import {
 import { type Data, pct, line, time, last, rate } from './domain';
 import { initial, windowReading, advance, message, note, now, modes, limit } from './rehearsal';
 import { siteGmail, googleMailbox, type Mailbox, demoSite } from './gmail';
-import { Plot } from './Overview';
+import { Lines, ordered } from './Lines';
 import { Status, Modal } from './ui';
 import { Investigation } from './Investigation';
 import './demo.css';
@@ -47,7 +47,7 @@ export function Demo({
     m = modes[s.mode],
     c = d.plant.cases[0],
     p = last(s),
-    critical = !!c && c.stage < 5;
+    critical = !!c && c.stage < 6;
   function go(i: number) {
     show(i);
     view(false);
@@ -204,7 +204,9 @@ export function Demo({
                 Exit demo
               </button>
             ) : (
-              <span>Private demo</span>
+              <a className="teamlink" href="/?team=1">
+                Team console ↗
+              </a>
             )}
           </div>
         </div>
@@ -246,7 +248,7 @@ export function Demo({
               <div>
                 <h1>Assembly quality</h1>
                 <p>
-                  {line(s.line)} · {m.name} · {s.id}
+                  {line(s.line)} · OP{s.op} · {m.name} · {s.id}
                 </p>
               </div>
               <select
@@ -255,45 +257,40 @@ export function Demo({
                 value={index}
                 onChange={(e) => reset(+e.target.value)}
               >
-                {Array.from({ length: 12 }, (_, i) => (
+                {ordered.map(({ line: n, op, mode, i }) => (
                   <option key={i} value={i}>
-                    {line(Math.floor(i / 3) + 1)} · {modes[i % 3].name}
+                    {line(n)} · OP{op} · {modes[mode].name}
                   </option>
                 ))}
               </select>
             </div>
-            <div className="dashboard">
-              <section className="trend">
-                <div className="between">
-                  <h2>Rejection rate</h2>
-                  <Status text={p.status} />
-                </div>
-                <div className="reading">
-                  <strong className={critical ? 'red' : ''}>{pct(rate(p))}</strong>
-                  <span>
-                    {p.r} rejects<small>{p.n} inspections</small>
-                  </span>
-                </div>
-                <Plot samples={s.samples.slice(-24)} base={m.base} />
-                <p className="fine">
-                  SPC p-chart upper limit {pct(limit(m.base, p.n))} for {p.n} parts. At 2% the critical alert
-                  takes priority.
-                </p>
-              </section>
-              <aside className={'control ' + (critical ? 'hot' : '')}>
-                <div className="between">
-                  <b>PLC simulator</b>
-                  <code>{s.id}</code>
-                </div>
+            <section className={'responsebar between ' + (critical ? 'alert' : '')}>
+              <div>
+                <b>
+                  {c
+                    ? c.stage === 6
+                      ? 'Case closed'
+                      : m.defect
+                    : start
+                      ? 'Normal window recorded'
+                      : 'PLC simulator'}{' '}
+                  · {pct(rate(p))}
+                </b>
+                <small>
+                  {c
+                    ? c.stage === 0
+                      ? c.escalated
+                        ? 'Manager escalation triggered.'
+                        : `Escalates in ${Math.max(0, c.due - clock)} seconds unless acknowledged.`
+                      : c.events.at(-1)?.label
+                    : p.r + ' rejects / ' + p.n + ' inspections · ' + p.source}
+                </small>
+              </div>
+              <div className="row">
                 {!c ? (
                   <>
-                    <h2>{start ? 'Normal window recorded' : 'Run a rejection spike'}</h2>
-                    <p>
-                      Sample 400 parts in four batches. A spike opens a case for the line owner and{' '}
-                      {m.name.toLowerCase()} specialist.
-                    </p>
                     {sender ? (
-                      <label className="check">
+                      <label>
                         <input type="checkbox" checked={live} onChange={(e) => arm(e.target.checked)} />
                         Send one real alert to {sender.email}
                       </label>
@@ -303,42 +300,34 @@ export function Demo({
                         Connect Gmail for real alerts
                       </button>
                     )}
+                    <button onClick={() => read(false)} disabled={busy}>
+                      Run normal window
+                    </button>
                     <button className="solid" disabled={busy} onClick={() => read(true)}>
                       <Play />
                       {sender && live ? 'Trigger spike & email me' : 'Trigger spike'}
                     </button>
-                    <button onClick={() => read(false)} disabled={busy}>
-                      Run normal window
-                    </button>
                   </>
                 ) : (
-                  <>
-                    <h2>{c.stage === 6 ? 'Case closed' : m.defect}</h2>
-                    <p>
-                      {c.stage === 0
-                        ? c.escalated
-                          ? 'Manager escalation triggered.'
-                          : `Escalates in ${Math.max(0, c.due - clock)} seconds unless acknowledged.`
-                        : c.events.at(-1)?.label}
-                    </p>
-                    <button className="solid" onClick={() => go(1)}>
-                      {c.stage === 6 ? 'View 8D and lesson' : 'Open incident'}
-                    </button>
-                    <div className="timeline">
-                      {c.events
-                        .slice(-3)
-                        .reverse()
-                        .map((ev, i) => (
-                          <small key={i}>
-                            <time>{time(ev.at)}</time>
-                            {ev.label}
-                          </small>
-                        ))}
-                    </div>
-                  </>
+                  <button className="solid" onClick={() => go(1)}>
+                    {c.stage === 6 ? 'View 8D and lesson' : 'Open incident'}
+                  </button>
                 )}
-              </aside>
-            </div>
+              </div>
+            </section>
+            <Lines
+              data={d}
+              selected={0}
+              select={
+                busy
+                  ? undefined
+                  : (i) => {
+                      const t = d.plant.stations[i];
+                      reset(ordered.find((a) => a.line === t.line && a.mode === t.mode)!.i);
+                    }
+              }
+              open={() => go(1)}
+            />
             <div className="between monitorline">
               <h2>Mail activity</h2>
               <button onClick={() => go(3)}>View delivery log</button>
@@ -397,7 +386,12 @@ export function Demo({
           <>
             <div className="heading">
               <h1>Admin console</h1>
-              <p>Gmail delivery for your private demonstration</p>
+              {hosted && (
+                <p>
+                  <a href="/?team=1">Team console · invitations, shared cases and routing</a>
+                </p>
+              )}
+              <p>Gmail delivery to your own mailbox</p>
             </div>
             <div className="work">
               <section className="paper">
@@ -417,7 +411,7 @@ export function Demo({
                       <>
                         <p>
                           <a href={demoSite} target="_blank" rel="noreferrer">
-                            Open the private Gmail demo
+                            Open the online Gmail demo
                           </a>{' '}
                           to use your ChatGPT connection without an OAuth project.
                         </p>

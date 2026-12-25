@@ -1,0 +1,117 @@
+{
+  "lines": [
+    {
+      "name": "SPR4.1",
+      "count": 12
+    },
+    {
+      "name": "SPR8",
+      "count": 10
+    },
+    {
+      "name": "FS1",
+      "count": 11
+    },
+    {
+      "name": "ESA4.0",
+      "count": 12
+    }
+  ],
+  "points": [
+    {
+      "line": 1,
+      "op": 11,
+      "mode": 0
+    },
+    {
+      "line": 1,
+      "op": 9,
+      "mode": 1
+    },
+    {
+      "line": 1,
+      "op": 9,
+      "mode": 2
+    },
+    {
+      "line": 2,
+      "op": 9,
+      "mode": 0
+    },
+    {
+      "line": 2,
+      "op": 6,
+      "mode": 1
+    },
+    {
+      "line": 2,
+      "op": 2,
+      "mode": 2
+    },
+    {
+      "line": 3,
+      "op": 10,
+      "mode": 0
+    },
+    {
+      "line": 3,
+      "op": 8,
+      "mode": 1
+    },
+    {
+      "line": 3,
+      "op": 4,
+      "mode": 2
+    },
+    {
+      "line": 4,
+      "op": 11,
+      "mode": 0
+    },
+    {
+      "line": 4,
+      "op": 8,
+      "mode": 1
+    },
+    {
+      "line": 4,
+      "op": 3,
+      "mode": 2
+    },
+    {
+      "line": 1,
+      "op": 2,
+      "mode": 3
+    },
+    {
+      "line": 1,
+      "op": 5,
+      "mode": 4
+    },
+    {
+      "line": 1,
+      "op": 7,
+      "mode": 5
+    },
+    {
+      "line": 2,
+      "op": 4,
+      "mode": 3
+    },
+    {
+      "line": 3,
+      "op": 2,
+      "mode": 4
+    },
+    {
+      "line": 4,
+      "op": 5,
+      "mode": 5
+    },
+    {
+      "line": 4,
+      "op": 2,
+      "mode": 3
+    }
+  ]
+}

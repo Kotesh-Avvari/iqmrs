@@ -1,12 +1,18 @@
 # Accounts, access and optional services
 
-Use the full IQMRS application for these steps. The private management site has a separate ChatGPT identity and does not host the account database. Account invitations work on the server that created them. For several people to use one installation they need access to that same server through an approved private network and HTTPS. A localhost installation serves only that computer. Giving someone an invitation does not give them access to the owner's private preview.
+Use the full IQMRS application for these steps. For browser-only invitations, use the [Phase 1 team console](phase-1.md). Online profiles use ChatGPT identity and are stored separately. Account invitations work on the server that created them. For several people to use one installation they need access to that same server through an approved private network and HTTPS. A localhost installation serves only that computer. Giving someone an invitation does not give them access to the owner's private preview.
+
+## Choose an installed invitation mode
+
+- **Real Gmail** requires the [approved server sender and recipient list](../README.md#send-with-gmail-or-google-workspace) and `IQMRS_PUBLIC_URL` set to the shared HTTPS origin of this installation, for example `https://quality.example.org`. Keep paths, query strings and credentials out of the origin. Restart after setting it. A missing origin or unapproved recipient leaves a pending profile with a reason. Correct the configuration, then use **Resend**.
+- **Local SMTP** captures invitation mail in a private inbox. The screen shows the code for manual transfer. Nobody receives an external message from the supplied demo server.
+- **Local file mode** creates a manual invitation code. Share it only over an approved private channel. The server stores the code as a hash. Disabling an unactivated account invalidates its link. Enable and resend for a new one.
 
 ## Create an administrator or operator
 
 1. Sign in as **Administrator** using the initial password in `var/admin.txt` on the machine running the server, unless configured by the installer. The built-in Administrator has Super admin access. Personal accounts use **Email and password**.
-2. Open **Admin → People**. Enter name, email and access level, then select **Create invitation**. Share the 24-hour single-use code privately through an approved channel. No invitation email is sent automatically. Reissuing an unused code replaces it.
-3. Have the user choose **Accept invitation** on the same installation, enter their invited address and code, and create their own password of at least 12 characters. Close the invitation screen before sharing the display.
+2. Open **Admin → People**. Enter the name, email and access level. With server Gmail configured, select **Create & email invitation**. In local mode select **Create invitation**. The result beside the profile shows the delivery status. **Resend** replaces the previous code. A new profile remains pending until activation.
+3. Have the user open the single-use email link within 24 hours or choose **Accept invitation** on the same installation, enter their invited address and code, and create their own password of at least 12 characters. Close the invitation screen before sharing the display.
 4. In **My profile** the named user can verify a mobile number if SMS is configured. Built-in accounts have no personal number. To create your own personal administrator account, use your email in step 2.
 5. Use **Disable** to revoke an account and its existing sessions. **Enable** restores access. The original password remains in use. Invitation issuance and disable/enable actions are logged in SQLite.
 
@@ -31,7 +37,7 @@ Provide secrets through the server's environment or a protected secret manager b
 | WhatsApp incidents | Add `IQMRS_WA_FROM` in international format without the WhatsApp prefix, and `IQMRS_WA_TEMPLATE` for an approved Twilio Content SID with template variable 1 for the event subject. | Obtain messaging consent before selecting **WhatsApp** in the profile. The same routing and verification requirements apply. |
 | Optional local AI | Set `IQMRS_OLLAMA_MODEL` to an already installed, site-approved model served locally by Ollama on port 11434. | In the investigation failure tree choose **Local AI**, enter an observation and request a branch suggestion. The model may only recommend one of the reviewed branches or an inconclusive result. Evidence and quality sign-off remain mandatory. |
 
-One-time codes expire after five minutes and allow five attempts. Allow 60 seconds between requests to the same destination. The prototype has an installation-wide authentication throttle. Session cookies expire after eight hours. A server restart clears challenges and sessions. Mobile submission results are recorded in `mobile_log`. These are best-effort notifications. Use the provider's delivery records to verify receipt. Automatic contact delivery is disabled in the private online rehearsal. No real contacts are bundled.
+One-time codes expire after five minutes and allow five attempts. Allow 60 seconds between requests to the same destination. The prototype has an installation-wide authentication throttle. Session cookies expire after eight hours. A server restart clears challenges and sessions. Mobile submission results are recorded in `mobile_log`. These are best-effort notifications. Use the provider's delivery records to verify receipt. Automatic contact delivery is disabled in the self-addressed online rehearsal. No real contacts are bundled.
 
 ## Quality tools
 

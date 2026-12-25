@@ -115,5 +115,122 @@
         "Verify the tooling datum and review the reference assembly trace."
       ]
     ]
+  },
+  {
+    "name": "Bending",
+    "key": "bending",
+    "code": "BD",
+    "base": 0.5,
+    "defect": "Bend angle outside tolerance",
+    "question": "Does the bend angle agree with an independent qualified check?",
+    "instruction": "Compare the same identified samples by the approved reference method. Keep product on hold if no reference is available.",
+    "paths": [
+      [
+        "Yes",
+        "Process",
+        "Part movement at the forming stop",
+        "Trace samples by lot and fixture. Check whether this observation repeats in a controlled comparison. Witness marks coincide with a shift at the locating stop.",
+        "Independent bend angle check confirmed the rejects. Witness marks coincide with a shift at the locating stop.",
+        "Have tooling engineers inspect and restore the approved locating setup.",
+        "Verify the bend angle on the approved trial set against the control plan and record the results."
+      ],
+      [
+        "No",
+        "Measurement",
+        "Reference drift in the Bending check",
+        "Review calibration and the reference record. Compare the station with a second qualified method.",
+        "The bend angle disagreed with the reference on repeat checks. The independent check was stable.",
+        "Request a metrology review of the instrument and its approved reference setup.",
+        "Verify agreement on known passing and failing references before resuming the trial."
+      ]
+    ],
+    "options": [
+      [
+        "Request an engineering-approved comparison trial using a qualified alternate setup for Bending.",
+        "Verify repeatability and compare the bend angle with the signed control plan."
+      ],
+      [
+        "Request qualification of a spare measurement system under the control plan.",
+        "Check bias and repeatability with the metrology team."
+      ]
+    ]
+  },
+  {
+    "name": "VS tilt",
+    "key": "tilt",
+    "code": "VS",
+    "base": 0.5,
+    "defect": "VS tilt outside tolerance",
+    "question": "Does the tilt reading agree with an independent qualified check?",
+    "instruction": "Compare the same identified samples by the approved reference method. Keep product on hold if no reference is available.",
+    "paths": [
+      [
+        "Yes",
+        "Process",
+        "Uneven seating at the locator",
+        "Trace samples by lot and fixture. Check whether this observation repeats in a controlled comparison. The high side of the tilt follows the affected locator in the comparison.",
+        "Independent tilt reading check confirmed the rejects. The high side of the tilt follows the affected locator in the comparison.",
+        "Have maintenance restore the seating surface under the approved procedure.",
+        "Verify the tilt reading on the approved trial set against the control plan and record the results."
+      ],
+      [
+        "No",
+        "Measurement",
+        "Reference drift in the VS tilt check",
+        "Review calibration and the reference record. Compare the station with a second qualified method.",
+        "The tilt reading disagreed with the reference on repeat checks. The independent check was stable.",
+        "Request a metrology review of the instrument and its approved reference setup.",
+        "Verify agreement on known passing and failing references before resuming the trial."
+      ]
+    ],
+    "options": [
+      [
+        "Request an engineering-approved comparison trial using a qualified alternate setup for VS tilt.",
+        "Verify repeatability and compare the tilt reading with the signed control plan."
+      ],
+      [
+        "Request qualification of a spare measurement system under the control plan.",
+        "Check bias and repeatability with the metrology team."
+      ]
+    ]
+  },
+  {
+    "name": "WS",
+    "key": "ws",
+    "code": "WS",
+    "base": 0.5,
+    "defect": "WS check outside limits",
+    "question": "Does the WS result agree with an independent qualified check?",
+    "instruction": "Compare the same identified samples by the approved reference method. Keep product on hold if no reference is available.",
+    "paths": [
+      [
+        "Yes",
+        "Process",
+        "Component variation within one lot",
+        "Trace samples by lot and fixture. Check whether this observation repeats in a controlled comparison. The failed WS results follow the component lot at both qualified stations.",
+        "Independent WS result check confirmed the rejects. The failed WS results follow the component lot at both qualified stations.",
+        "Keep the lot segregated and obtain supplier quality disposition.",
+        "Verify the WS result on the approved trial set against the control plan and record the results."
+      ],
+      [
+        "No",
+        "Measurement",
+        "Reference drift in the WS check",
+        "Review calibration and the reference record. Compare the station with a second qualified method.",
+        "The WS result disagreed with the reference on repeat checks. The independent check was stable.",
+        "Request a metrology review of the instrument and its approved reference setup.",
+        "Verify agreement on known passing and failing references before resuming the trial."
+      ]
+    ],
+    "options": [
+      [
+        "Request an engineering-approved comparison trial using a qualified alternate setup for WS.",
+        "Verify repeatability and compare the WS result with the signed control plan."
+      ],
+      [
+        "Request qualification of a spare measurement system under the control plan.",
+        "Check bias and repeatability with the metrology team."
+      ]
+    ]
   }
 ]

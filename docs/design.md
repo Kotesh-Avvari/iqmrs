@@ -1,4 +1,6 @@
-# How the prototype works
+# Design of the legacy offline demonstration
+
+For IQMRS 2.2 see [the line monitor](line-monitoring.md), [team access and delivery](phase-1.md) and [the Rust service overview](../README.md#design-and-boundaries).
 
 ## Scope
 

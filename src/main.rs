@@ -270,6 +270,7 @@ async fn main() {
         passwords: [password("operator"), password("admin")],
     });
     app.update(|p| {
+        p.upgrade_layout();
         for j in &mut p.jobs {
             if j.status == "Sending" {
                 j.status = "Unconfirmed".into();

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Eye, EyeOff, UserPlus, Copy, Mail, Smartphone } from 'lucide-react';
-import { type Data, request, time } from './domain';
+import { type Data, request, time, line } from './domain';
 import { googleScript, demoSite } from './gmail';
 type Providers = {
   google?: string;
@@ -10,7 +10,16 @@ type Providers = {
   mobile: boolean;
   whatsapp: boolean;
 };
-type User = { name: string; email: string; role: string; joined: boolean; active: boolean; expires?: number };
+type User = {
+  name: string;
+  email: string;
+  role: string;
+  joined: boolean;
+  active: boolean;
+  delivery?: string;
+  sentAt?: number;
+  expires?: number;
+};
 type Profile = { name: string; phone?: string; station?: number; channel?: string };
 const roles: Record<string, string> = { operator: 'Operator', admin: 'Administrator', super: 'Super admin' };
 function useProviders() {
@@ -58,7 +67,11 @@ function Google({
   return <div ref={button} />;
 }
 export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
-  const [role, set] = useState('admin'),
+  const [link] = useState(() => new URLSearchParams(location.hash.slice(1)));
+  useEffect(() => {
+    if (link.has('invite')) history.replaceState(null, '', location.pathname);
+  }, [link]);
+  const [role, set] = useState(link.has('invite') ? 'activate' : 'admin'),
     [visible, view] = useState(false),
     [error, fail] = useState(''),
     [pending, wait] = useState(false),
@@ -134,13 +147,24 @@ export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
           ) : (
             <label>
               Email address
-              <input type="email" name="email" autoComplete="username" required />
+              <input
+                type="email"
+                name="email"
+                defaultValue={activate ? link.get('email') || '' : ''}
+                autoComplete="username"
+                required
+              />
             </label>
           ))}
         {(activate || challenge) && (
           <label>
             {challenge ? 'One-time code' : 'Private invitation code'}
-            <input name="code" required autoComplete="one-time-code" />
+            <input
+              name="code"
+              defaultValue={activate ? link.get('invite') || '' : ''}
+              required
+              autoComplete="one-time-code"
+            />
           </label>
         )}
         {challenge && (
@@ -199,7 +223,7 @@ export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
       </details>
       <p className="fine">
         <a target="_blank" rel="noreferrer" href={demoSite}>
-          Open the private Gmail demo
+          Open the online Gmail demo
         </a>{' '}
         with ChatGPT sign-in.
       </p>
@@ -231,8 +255,10 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
     invite('');
     try {
       const r = await request('account', { op, ...fields });
-      if (r.invite) invite(r.invite);
-      else if (r.challenge) key(r.challenge);
+      if (r.delivery) {
+        say(r.delivery);
+        if (r.invite) invite(r.invite);
+      } else if (r.challenge) key(r.challenge);
       else {
         key('');
         say(op === 'verify' ? 'Mobile verified. Use Mobile OTP on your next sign-in.' : 'Saved.');
@@ -313,7 +339,7 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
                     <select name="station" defaultValue={me.station ?? 0}>
                       {data.plant.stations.map((s, i) => (
                         <option key={i} value={i}>
-                          {s.id} · {data.modes[s.mode].name}
+                          {line(s.line)} · OP{s.op} · {s.id} · {data.modes[s.mode].name}
                         </option>
                       ))}
                     </select>
@@ -353,6 +379,13 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
               <h2>Team access</h2>
               <button onClick={() => refresh().catch((e) => fail(e.message))}>Refresh</button>
             </div>
+            <p>
+              These profiles belong to this server.{' '}
+              <a href={demoSite + '/?team=1'} target="_blank" rel="noreferrer">
+                Open the separate online team console
+              </a>{' '}
+              to invite colleagues through connected Gmail.
+            </p>
             {users.length === 0 && <p>No named accounts yet. Create a private invitation to get started.</p>}
             {users.map((u) => (
               <div className="between member" key={u.email}>
@@ -366,9 +399,32 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
                         ? 'Active'
                         : (u.expires || 0) < data.now
                           ? 'Expired'
-                          : 'Invited'}
+                          : 'Pending activation'}
                   </small>
+                  {!u.joined && (
+                    <small>
+                      {u.delivery || 'No email recorded'}{' '}
+                      {u.sentAt && ' · ' + new Date(u.sentAt * 1000).toLocaleString()}
+                    </small>
+                  )}
                 </div>
+                {!u.joined && u.active && (root || u.role === 'operator') && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          'Replace the previous activation code for ' +
+                            u.email +
+                            (data.sender ? ' and send an invitation by Gmail?' : '?'),
+                        )
+                      )
+                        send({ email: u.email }, 'resend');
+                    }}
+                  >
+                    Resend
+                  </button>
+                )}
                 {data.user?.email !== u.email && (root || u.role === 'operator') && (
                   <button
                     disabled={busy}
@@ -422,11 +478,15 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
             </label>
             <button className="solid" disabled={busy}>
               <UserPlus />
-              Create invitation
+              {data.sender ? 'Create & email invitation' : 'Create invitation'}
             </button>
             <p className="fine">
-              Share the code privately. It expires in 24 hours. Reissuing an invitation replaces the earlier
-              code.
+              {data.sender
+                ? 'Approved addresses receive a link when the shared server URL is configured.'
+                : p?.sandbox
+                  ? 'Test inbox only. No email will reach a colleague.'
+                  : 'Manual code only. No email will be sent.'}{' '}
+              Invitations expire in 24 hours. Resending replaces the earlier code.
             </p>
             {code && (
               <div className="note">
