@@ -2,18 +2,10 @@ use super::{Config, Gmail};
 use crate::model::{State, classify, now};
 use serde_json::json;
 
-fn sandbox() -> Config {
-    Config {
-        gmail: None,
-        local: None,
-        delay: 10,
-    }
-}
-
 #[test]
 fn detection_and_single_escalation() {
     let mut p = State::initial();
-    let cfg = sandbox();
+    let cfg = Config::test_config();
     assert_eq!(classify(0, 400, 2), "Normal");
     assert_eq!(classify(0, 400, 7), "Warning");
     assert_eq!(classify(0, 400, 8), "Critical");
@@ -46,7 +38,7 @@ fn detection_and_single_escalation() {
 #[test]
 fn gmail_allowlist_role_and_confirmation() {
     let mut p = State::initial();
-    let mut cfg = sandbox();
+    let mut cfg = Config::test_config();
     let mut rule = json!({"op":"route","station":3,"revision":0,"rule":{"to":"owner@example.org","cc":"expert@example.org","manager":"lead@example.org","enabled":true}});
     assert!(p.apply(&rule, true, &cfg).is_err());
     cfg.gmail = Some(Gmail {
@@ -81,7 +73,7 @@ fn gmail_allowlist_role_and_confirmation() {
 
 #[test]
 fn invalid_or_duplicate_addresses_are_rejected() {
-    let cfg = sandbox();
+    let cfg = Config::test_config();
     let mut rule = State::initial().stations[0].rule.clone();
     for cc in [
         "not-an-email",
@@ -110,7 +102,7 @@ fn line_mapping_and_legacy_routes_survive_restart() {
     p.apply(
         &json!({"op":"sample","station":0,"n":400,"r":16}),
         true,
-        &sandbox(),
+        &Config::test_config(),
     )
     .unwrap();
     p.upgrade_layout();
@@ -122,7 +114,7 @@ fn line_mapping_and_legacy_routes_survive_restart() {
     p.apply(
         &json!({"op":"sample","station":14,"n":400,"r":16}),
         true,
-        &sandbox(),
+        &Config::test_config(),
     )
     .unwrap();
     assert!(p.jobs[1].subject.contains("SPR4.1 OP7"));

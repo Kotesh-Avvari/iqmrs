@@ -3,6 +3,7 @@ mod compute;
 mod control;
 mod mail;
 mod model;
+mod recovery;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Json, Router,
@@ -39,6 +40,8 @@ struct Auth {
     challenges: HashMap<String, accounts::Challenge>,
     recent: HashMap<String, i64>,
     tries: Vec<i64>,
+    recoveries: HashMap<String, recovery::Ticket>,
+    email_requests: Vec<i64>,
 }
 const DB_ERROR: ErrResp = (
     StatusCode::INTERNAL_SERVER_ERROR,
@@ -373,6 +376,10 @@ async fn main() {
         .route("/api/mail/{id}", get(eml))
         .fallback_service(ServeDir::new("dist"))
         .layer(DefaultBodyLimit::max(32768))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            header::HeaderValue::from_static("no-referrer"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             header::HeaderValue::from_static("no-store"),

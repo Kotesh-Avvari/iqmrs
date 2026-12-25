@@ -79,6 +79,9 @@ def exercise(p, folder, inbox):
     p.fill('[name=email]',email)
     click('Request code')
     p.locator('[name=code]').wait_for()
+    for _ in range(100):
+        if len(inbox.messages)>=4: break
+        p.wait_for_timeout(50)
     assert len(inbox.messages)==4 and inbox.messages[-1]['To']==email
     pin=re.search(r'\b[0-9]{6}\b',inbox.messages[-1].get_body().get_content())[0]
     p.fill('[name=code]',pin)

@@ -1305,3 +1305,36 @@ dialog::backdrop {
     font-size: 12px;
   }
 }
+
+.loginbox .loginintro {
+  margin: 8px 0 20px;
+}
+.loginbox .loginhint,
+.loginbox .note {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background: #edf4f1;
+  border-left: 3px solid #358675;
+  color: #315956;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.loginbox form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.loginbox .loginlinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 13px;
+  margin-bottom: 12px;
+}
+.loginbox .loginlinks .quiet {
+  padding: 0;
+  font-size: 13px;
+}
+.loginbox .solid {
+  margin-bottom: 10px;
+}

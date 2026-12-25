@@ -23,6 +23,15 @@ fn list(s: &str) -> impl Iterator<Item = &str> {
     s.split(',').map(str::trim).filter(|x| !x.is_empty())
 }
 impl Config {
+    #[cfg(test)]
+    pub(crate) fn test_config() -> Self {
+        Self {
+            gmail: None,
+            local: None,
+            delay: 10,
+        }
+    }
+
     pub fn load() -> Self {
         let gmail = match fs::read("var/gmail.json") {
             Ok(b) => {
@@ -87,6 +96,49 @@ impl Config {
             .map_err(|_| "Delivery")?;
         Ok(())
     }
+    fn public_origin() -> Option<reqwest::Url> {
+        env::var("IQMRS_PUBLIC_URL")
+            .ok()
+            .and_then(|v| reqwest::Url::parse(&v).ok())
+            .filter(|u| {
+                u.scheme() == "https"
+                    && u.host_str().is_some_and(|h| {
+                        !h.trim_end_matches('.').ends_with("preview.chatgpt.site")
+                            && !h.trim_end_matches('.').eq_ignore_ascii_case("localhost")
+                            && !h.starts_with("127.")
+                            && h != "[::1]"
+                    })
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.path() == "/"
+                    && u.query().is_none()
+                    && u.fragment().is_none()
+            })
+    }
+    // Never derive a link from request headers. Only a private loopback
+    // SMTP test sink may use the explicitly configured rehearsal origin.
+    pub fn reset_origin(&self) -> Option<reqwest::Url> {
+        if self.gmail.is_some() {
+            return Self::public_origin();
+        }
+        self.local?;
+        let url = reqwest::Url::parse(&env::var("IQMRS_TRAINING_URL").ok()?).ok()?;
+        let host = url.host_str()?;
+        let allowed = (url.scheme() == "http" && matches!(host, "127.0.0.1" | "localhost"))
+            || (url.scheme() == "https" && host.ends_with("--preview.chatgpt.site"));
+        (allowed
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.path() == "/"
+            && url.query().is_none()
+            && url.fragment().is_none())
+        .then_some(url)
+    }
+    pub fn send_reset(&self, to: &str, token: &str) -> Result<()> {
+        let mut url = self.reset_origin().ok_or("No approved link origin")?;
+        url.set_fragment(Some(&format!("reset={token}")));
+        self.account_mail(to,"Reset your IQMRS password",format!("Use this link to choose a new password for your IQMRS profile. It expires in 15 minutes and works once.\n\n{url}\n\nKeep this link private. If you did not request a password reset, ignore this message and contact your administrator."))
+    }
     pub fn invite(&self, to: &str, code: &str) -> &'static str {
         if self.gmail.is_none() && self.local.is_none() {
             return "Manual code only · no mail service configured";
@@ -94,22 +146,7 @@ impl Config {
         if self.gmail.is_some() && !self.allowed(to) {
             return "Not sent · address is outside the approved recipient list";
         }
-        let origin = env::var("IQMRS_PUBLIC_URL")
-            .ok()
-            .and_then(|v| reqwest::Url::parse(&v).ok())
-            .filter(|u| {
-                u.scheme() == "https"
-                    && u.host_str().is_some_and(|h| {
-                        !h.ends_with(".preview.chatgpt.site")
-                            && !h.ends_with("--preview.chatgpt.site")
-                            && h != "localhost"
-                    })
-                    && u.username().is_empty()
-                    && u.password().is_none()
-                    && u.path() == "/"
-                    && u.query().is_none()
-                    && u.fragment().is_none()
-            });
+        let origin = Self::public_origin();
         let instructions = if let Some(url) = origin {
             let fields = reqwest::Url::parse_with_params(
                 "https://example.invalid/",

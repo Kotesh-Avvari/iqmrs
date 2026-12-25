@@ -1,6 +1,5 @@
 use super::*;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
-use rand_core::RngCore;
 use rusqlite::{OptionalExtension, params};
 
 const FORBIDDEN: ErrResp = (
@@ -38,12 +37,26 @@ impl Person {
     }
 }
 pub struct Challenge {
-    email: String,
-    to: String,
+    pub(super) email: String,
+    pub(super) to: String,
     purpose: String,
-    expires: i64,
+    pub(super) expires: i64,
+    credential: String,
     attempts: u8,
     secret: String,
+}
+impl Challenge {
+    pub(super) fn email(addr: &str, secret: String, credential: String, expires: i64) -> Self {
+        Self {
+            email: addr.into(),
+            to: addr.into(),
+            purpose: "email".into(),
+            secret,
+            credential,
+            attempts: 0,
+            expires,
+        }
+    }
 }
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|s| !s.is_empty())
@@ -93,11 +106,16 @@ impl App {
         })
     }
 }
-pub fn session(app: &App, h: &HeaderMap, person: Person) -> Resp {
+fn session(app: &App, h: &HeaderMap, person: Person, credential: Option<&str>) -> Resp {
     let key = Uuid::new_v4().simple().to_string();
     let mut auth = app.auth.lock().unwrap();
     if person.email.contains('@') {
         app.access(&person.email)?;
+        if let Some(expected) = credential
+            && fingerprint(app, &person.email)? != expected
+        {
+            return Err(DENIED);
+        }
     }
     auth.sessions.remove(token(h));
     auth.sessions
@@ -115,6 +133,19 @@ pub fn session(app: &App, h: &HeaderMap, person: Person) -> Resp {
         Json(json!({"ok":true})),
     )
         .into_response())
+}
+fn fingerprint(app: &App, email: &str) -> Result<String, ErrResp> {
+    let hash = app
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT hash FROM accounts WHERE email=? AND active=1 AND hash IS NOT NULL",
+            [email],
+            |r| r.get::<_, String>(0),
+        )
+        .map_err(|_| DENIED)?;
+    Ok(control::hash(hash.as_bytes()))
 }
 pub async fn password_login(app: Shared, h: HeaderMap, v: Value) -> Resp {
     let (person, hash) = match input(&v, "role")? {
@@ -150,6 +181,7 @@ pub async fn password_login(app: Shared, h: HeaderMap, v: Value) -> Resp {
         }
         _ => return Err(DENIED),
     };
+    let credential = control::hash(hash.as_bytes());
     let pass = v["password"].as_str().unwrap_or("").to_string();
     if !tokio::task::spawn_blocking(move || {
         PasswordHash::new(&hash).is_ok_and(|ph| {
@@ -168,10 +200,19 @@ pub async fn password_login(app: Shared, h: HeaderMap, v: Value) -> Resp {
     } else {
         person
     };
-    session(&app, &h, user)
+    session(&app, &h, user, Some(&credential))
 }
 pub async fn providers(State(app): State<Shared>) -> Response {
-    Json(json!({"sandbox":app.config.gmail.is_none()&&app.config.local.is_some(),"ai":env("IQMRS_OLLAMA_MODEL").is_some(),"google":env("IQMRS_GOOGLE_CLIENT_ID"),"sms":twilio().is_some()&&env("IQMRS_VERIFY_SID").is_some(),"mail":app.config.gmail.is_some()||app.config.local.is_some(),"mobile":twilio().is_some()&&env("IQMRS_SMS_FROM").is_some(),"whatsapp":twilio().is_some()&&env("IQMRS_WA_TEMPLATE").is_some()&&env("IQMRS_WA_FROM").is_some()})).into_response()
+    Json(json!({
+        "recovery": app.config.reset_origin().is_some(),
+        "sandbox": app.config.gmail.is_none() && app.config.local.is_some(),
+        "ai": env("IQMRS_OLLAMA_MODEL").is_some(),
+        "google": env("IQMRS_GOOGLE_CLIENT_ID"),
+        "sms": twilio().is_some() && env("IQMRS_VERIFY_SID").is_some(),
+        "mail": app.config.gmail.is_some() || app.config.local.is_some(),
+        "mobile": twilio().is_some() && env("IQMRS_SMS_FROM").is_some(),
+        "whatsapp": twilio().is_some() && env("IQMRS_WA_TEMPLATE").is_some() && env("IQMRS_WA_FROM").is_some()
+    })).into_response()
 }
 pub async fn people(State(app): State<Shared>, h: HeaderMap) -> Resp {
     let person = app.person(&h)?;
@@ -189,7 +230,15 @@ pub async fn people(State(app): State<Shared>, h: HeaderMap) -> Resp {
         }
     }
     let profile=db.query_row("SELECT name,phone,station,channel FROM accounts WHERE email=?",[&person.email],|r|Ok(json!({"name":r.get::<_,String>(0)?,"phone":r.get::<_,Option<String>>(1)?,"station":r.get::<_,Option<usize>>(2)?,"channel":r.get::<_,Option<String>>(3)?}))).optional().map_err(|_|DB_ERROR)?;
-    result(json!({"users":users,"profile":profile}))
+    let mut delivery = vec![];
+    if person.admin() {
+        let mut stmt=db.prepare("SELECT at,account,action FROM access_log WHERE actor='Mail service' AND (action LIKE 'OTP · %' OR action LIKE 'Reset · %') ORDER BY rowid DESC LIMIT 20").map_err(|_|DB_ERROR)?;
+        let rows=stmt.query_map([],|r|Ok(json!({"at":r.get::<_,i64>(0)?,"email":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?}))).map_err(|_|DB_ERROR)?;
+        for row in rows {
+            delivery.push(row.map_err(|_| DB_ERROR)?);
+        }
+    }
+    result(json!({"users":users,"profile":profile,"delivery":delivery}))
 }
 fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
     let actor = app.person(h)?;
@@ -275,12 +324,11 @@ fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
     }
     if op == "disable" {
         let mut auth = app.auth.lock().unwrap();
-        auth.sessions.retain(|_, (p, _)| p.email != email);
-        auth.challenges.retain(|_, c| c.email != email)
+        auth.revoke(&email);
     }
     result(out)
 }
-fn hash_password(pass: &str) -> Result<String, ErrResp> {
+pub(super) fn hash_password(pass: &str) -> Result<String, ErrResp> {
     Argon2::default()
         .hash_password(
             pass.as_bytes(),
@@ -289,13 +337,18 @@ fn hash_password(pass: &str) -> Result<String, ErrResp> {
         .map(|p| p.to_string())
         .map_err(|_| DB_ERROR)
 }
+pub(super) fn new_password(v: &Value) -> Result<&str, ErrResp> {
+    v["password"]
+        .as_str()
+        .filter(|s| s.trim().chars().count() >= 12 && s.len() <= 256)
+        .ok_or(invalid(
+            "Choose at least 12 characters and at most 256 bytes.",
+        ))
+}
 fn activate(app: &App, h: &HeaderMap, v: &Value) -> Resp {
     let email = input(v, "email")?.to_lowercase();
     let secret = input(v, "code")?;
-    let pass = v["password"]
-        .as_str()
-        .filter(|s| s.trim().len() >= 12 && s.len() <= 256)
-        .ok_or(invalid("Choose a password between 12 and 256 characters."))?;
+    let pass = new_password(v)?;
     let hash: String = app
         .db
         .lock()
@@ -318,7 +371,12 @@ fn activate(app: &App, h: &HeaderMap, v: &Value) -> Resp {
     if n != 1 {
         return Err(BAD_CODE);
     }
-    session(app, h, app.access(&email)?)
+    session(
+        app,
+        h,
+        app.access(&email)?,
+        Some(&control::hash(new_hash.as_bytes())),
+    )
 }
 fn twilio() -> Option<(String, String)> {
     Some((env("IQMRS_TWILIO_SID")?, env("IQMRS_TWILIO_TOKEN")?))
@@ -392,20 +450,12 @@ async fn challenge(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
                 .unwrap_or_default();
             (email, phone.to_owned())
         }
-        "email" => {
-            let to = input(v, "email")?.to_lowercase();
-            (to.clone(), to)
-        }
         _ => return Err(DENIED),
     };
     let key = Uuid::new_v4().simple().to_string();
-    if purpose == "email" && app.config.gmail.is_none() && app.config.local.is_none() {
+    if twilio().is_none() || env("IQMRS_VERIFY_SID").is_none() {
         return Err(PROVIDER);
     }
-    if purpose != "email" && (twilio().is_none() || env("IQMRS_VERIFY_SID").is_none()) {
-        return Err(PROVIDER);
-    }
-    let mut secret = String::new();
     if app.access(&email).is_ok() {
         {
             let mut auth = app.auth.lock().unwrap();
@@ -418,18 +468,8 @@ async fn challenge(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
             }
             auth.recent.insert(to.clone(), now());
         }
-        if purpose == "email" {
-            let pin = format!("{:06}", rand_core::OsRng.next_u32() % 1_000_000);
-            secret = hash_password(&pin)?;
-            let dest = to.clone();
-            let a = app.clone();
-            tokio::task::spawn_blocking(move || a.config.send_pin(&dest, &pin))
-                .await
-                .map_err(|_| PROVIDER)?
-                .map_err(|_| PROVIDER)?;
-        } else {
-            verify_sms(&to, None).await?
-        }
+        let credential = fingerprint(&app, &email)?;
+        verify_sms(&to, None).await?;
         let mut auth = app.auth.lock().unwrap();
         auth.challenges
             .retain(|_, c| c.expires > now() && c.to != to);
@@ -439,7 +479,8 @@ async fn challenge(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
                 email,
                 to,
                 purpose,
-                secret,
+                secret: String::new(),
+                credential,
                 attempts: 0,
                 expires: now() + 300,
             },
@@ -461,6 +502,9 @@ async fn verify(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
         return Err(BAD_CODE);
     }
     let p = app.access(&c.email)?;
+    if fingerprint(&app, &c.email)? != c.credential {
+        return Err(BAD_CODE);
+    }
     if c.purpose == "bind" && app.person(h)?.email != c.email {
         return Err(DENIED);
     }
@@ -509,7 +553,7 @@ async fn verify(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
         {
             return Err(DENIED);
         }
-        session(&app, h, p)
+        session(&app, h, p, Some(&c.credential))
     }
 }
 async fn google(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
@@ -537,12 +581,15 @@ async fn google(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
     {
         return Err(DENIED);
     }
-    session(&app, h, app.access(&email)?)
+    session(&app, h, app.access(&email)?, None)
 }
 pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Value>) -> Resp {
     check(&h)?;
     let op = input(&v, "op")?;
-    if matches!(op, "activate" | "challenge" | "verify" | "google") {
+    if op == "forgot" || (op == "challenge" && v["purpose"] == "email") {
+        return recovery::request(app, &v, op == "forgot");
+    }
+    if matches!(op, "activate" | "challenge" | "verify" | "google" | "reset") {
         throttle(&app)?
     }
     match op {
@@ -552,6 +599,9 @@ pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Valu
                 .await
                 .map_err(|_| DB_ERROR)?
         }
+        "reset" => tokio::task::spawn_blocking(move || recovery::complete(&app, &v))
+            .await
+            .map_err(|_| DB_ERROR)?,
         "activate" => activate(&app, &h, &v),
         "challenge" => challenge(app, &h, &v).await,
         "verify" => verify(app, &h, &v).await,

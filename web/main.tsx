@@ -50,6 +50,14 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
   );
 }
 function App() {
+  const [incoming, setIncoming] = useState(() => /(?:^#|&)(reset|invite)=/.test(location.hash));
+  useEffect(() => {
+    function linked() {
+      if (/(?:^#|&)(reset|invite)=/.test(location.hash)) location.reload();
+    }
+    window.addEventListener('hashchange', linked);
+    return () => window.removeEventListener('hashchange', linked);
+  }, []);
   const [data, setData] = useState<Data | null>(),
     [page, setPage] = useState('Overview'),
     [index, setIndex] = useState(0),
@@ -87,8 +95,8 @@ function App() {
     }
   };
   useEffect(() => {
-    refresh();
-  }, []);
+    if (!incoming) refresh();
+  }, [incoming]);
   useEffect(() => {
     if (!data) return;
     const clock = window.setInterval(refresh, 1000);
@@ -106,6 +114,14 @@ function App() {
       throw e;
     }
   };
+  if (incoming)
+    return (
+      <Login
+        refresh={async () => {
+          setIncoming(false);
+        }}
+      />
+    );
   if (data === undefined)
     return (
       <div className="empty">
