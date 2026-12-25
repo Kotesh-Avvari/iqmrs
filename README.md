@@ -1,8 +1,16 @@
-# IQMRS 2.3
+# IQMRS 2.3.1
 
 IQMRS tracks first-pass rejects across configurable assembly lines. A Rust service detects abnormal inspection windows, routes the incident to the line owner and failure specialist, and escalates missed acknowledgements. Investigators can read, view or listen to a failure tree. Quality review turns the evidence and corrective action into a searchable lesson.
 
 [Management walkthrough](docs/demo.md) · [Gmail setup](#send-with-gmail-or-google-workspace) · [PLC connection manual](docs/plc-setup.md) · [Pilot plan](docs/pilot.md) · [Original offline demo](docs/original-readme.md)
+
+[Project handover](docs/HANDOVER.md) · [Sign in and recover access](docs/team.md#troubleshoot-sign-in) · [Online team accounts](docs/phase-1.md)
+
+## Sign in or reset a password
+
+Choose **Administrator** or **Operator** for the password created on that host. These two accounts have no personal email. For email sign-in, create a named profile under **Admin → People**, then sign out and **Accept invitation**. A pending profile must be activated before you request an email code or password reset.
+
+**Forgot password?** sends a single-use link for an existing, active personal profile. Open it within 15 minutes, enter a new password twice and sign in again. **Email code** is a separate five-minute sign-in option. The private preview captures both in its own test inbox. The regular installed server needs an approved mail sender and a trusted HTTPS address for real reset links. See [the setup and troubleshooting guide](docs/team.md). The online team console uses your ChatGPT identity.
 
 ## Configure lines without redeploying
 
@@ -68,7 +76,7 @@ These steps cover unattended team delivery on the installed server. For self-add
 5. Choose **Send test**. This includes the manager. Check **Delivery log** and the recipient inboxes before running the simulator. **Accepted** means the indicated SMTP server accepted the message. It cannot confirm inbox placement. **Filed** means local storage only. For **Failed** or **Unconfirmed**, check Sent and the receiving mailbox before manually retrying to avoid duplicates.
 6. Start the simulator at that checkpoint and confirm the email warning. The initial alert goes to the owner and specialists with the failure tree attached. The service adds the manager once if nobody acknowledges by the deadline. It sends updates for acknowledgement, a critical upgrade, a failed validation or return to investigation, and closure. The incident keeps its initial recipients for the thread. Route changes apply to new incidents. The service rechecks its approved addresses before each external submission.
 
-For installed account invitations, also set `IQMRS_PUBLIC_URL` to the approved HTTPS origin of this same server before startup. Review [invitation setup and fallback modes](docs/team.md).
+For installed account invitations and password reset links, also set `IQMRS_PUBLIC_URL` to the approved HTTPS origin of this same server before startup. Review [invitation setup and fallback modes](docs/team.md).
 
 With Gmail configured the critical deadline defaults to **600 seconds**. Warnings allow 50% longer. For a supervised timed exercise set `IQMRS_SECONDS` before starting the server, between 5 and 86400. To stop external delivery, shut down the service, revoke the Google app password, remove the local Gmail settings and restart. Old Gmail jobs will fail closed. Close outstanding cases before changing the sender.
 
@@ -96,6 +104,7 @@ python -m playwright install chromium
 python tests/workflow.py
 python tests/recovery.py
 python tests/accounts.py
+python tests/password_reset.py
 python tests/configuration.py
 node --test tests/hosted.test.mjs tests/team.test.mjs tests/engine.test.cjs
 ```
@@ -103,6 +112,8 @@ node --test tests/hosted.test.mjs tests/team.test.mjs tests/engine.test.cjs
 The browser test uses a fresh temporary database and a loopback SMTP inbox on ports 18131 and 18132. It checks actual recipient headers and attachments, failure handling, review, exports, roles and smaller screens. It never loads installed sender credentials. The [offline edition](docs/original-readme.md) has separate browser and counter tests.
 
 The configuration test uses port 18161. It publishes a new line and grouped parameters, checks responsive layouts, verifies the guide and diagram, inspects 90,000 readings, tests blocked changes and database protections, and restarts the server to verify stored history. [CUDA hardware checks](docs/cuda.md) are separate.
+
+The password reset test uses ports 18171 and 18172. It checks activation status, email delivery and refusal, link trust, single use, session and code invalidation, privacy and sign-in with the replacement password. A Rust unit test covers link expiry. The separate `tests/recovery.py` exercises service restarts and incident mail retries.
 
 The account test uses temporary ports 18151 and 18152. It checks invitation expiry and reuse, an actual loopback OTP, revoked sessions, demo isolation, rework, the 8D print view and simulated Google OAuth and Gmail endpoints. Hosted tests use a mock connector and SQLite for the delivery claims. A passing test does not establish a live Gmail grant, SMS delivery or WhatsApp acceptance.
 

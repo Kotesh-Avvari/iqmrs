@@ -1,4 +1,4 @@
-# IQMRS 2.3 architecture and data model
+# IQMRS 2.3.1 architecture and data model
 
 The existing React and TypeScript clients share an editor, validation rules, charts and failure-tree views. The installed Axum service owns plant state in SQLite. The signed-in Worker uses a separate D1 database. The public rehearsal uses a browser session and the supplied four-line layout. No configuration synchronizes between these environments.
 
@@ -37,3 +37,11 @@ A plan contains a version, a list of lines and a list of parameter slots. Lines 
 On first installed startup, IQMRS preserves the original slot order, routes, account data, case work and messages. It assigns the supplied baseline to retained readings without trace metadata and labels them **Legacy import**. Linked historic signals use matching samples where available. Online legacy cases use the original layout and reference tree for display. Old observations cannot prove limits that were never captured. Deleted history, original measurement arrays for counter-only windows and previously unrecorded actor identities cannot be recovered.
 
 The installed architecture still serializes a plant snapshot. Database size, retention, concurrent request load and the Worker query budget need qualification under the target production volume. The training rehearsal does not create controlled records. Neither service writes to a PLC or releases parts.
+
+## Installed identity and recovery
+
+[Sign-in operations](team.md) use `/api/providers` for configuration flags, `/api/login` for a password, `/api/account` for profile operations, and `/api/logout` to end a session. Only authenticated administrators see the last 20 OTP and reset submission results. Personal accounts use lowercased email keys. The built-in accounts use separate host passwords. The team Worker delegates authentication to the trusted gateway.
+
+`src/recovery.rs` processes email challenge and forgot requests outside the immediate HTTP response. It selects only enabled, activated accounts, enforces approved Gmail destinations, stores a short-lived digest and removes the challenge on failed submission. The browser reads reset tokens from the URL fragment and removes that fragment. Reset completion verifies the token, expiry and current credential under the authentication lock, updates the password and appends the access event in one SQLite transaction, then revokes that account's sessions, challenges and reset links. Server restarts clear runtime authentication state. This release adds no password recovery table.
+
+`IQMRS_PUBLIC_URL` supplies the real link origin. Request headers cannot choose it. Only a loopback test sender uses `IQMRS_TRAINING_URL`. The supplied relay defaults to the local service address or derives the Cloud rehearsal origin from the trusted launcher's preview host. Live credentials and user data stay out of source. See the [handover](HANDOVER.md) for open validation work.
