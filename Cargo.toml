@@ -1,6 +1,6 @@
 [package]
 name = "iqmrs"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2024"
 license = "MIT"
 
@@ -18,3 +18,5 @@ rand_core = {version="0.6",features=["getrandom"]}
 time = {version="0.3",features=["formatting"]}
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 jsonwebtoken = { version = "9", default-features = false }
+libloading = "0.8.9"
+ring = "0.17.14"

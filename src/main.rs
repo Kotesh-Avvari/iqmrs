@@ -1,4 +1,6 @@
 mod accounts;
+mod compute;
+mod control;
 mod mail;
 mod model;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
@@ -69,14 +71,22 @@ impl App {
         &self,
         f: impl FnOnce(&mut Plant) -> Result<(R, bool), ErrResp>,
     ) -> Result<R, ErrResp> {
+        self.transaction("System", |p, _| f(p))
+    }
+    fn transaction<R>(
+        &self,
+        actor: &str,
+        f: impl FnOnce(&mut Plant, &Connection) -> Result<(R, bool), ErrResp>,
+    ) -> Result<R, ErrResp> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction().map_err(|_| DB_ERROR)?;
         let raw: String = tx
             .query_row("SELECT data FROM plant WHERE id=1", [], |r| r.get(0))
             .map_err(|_| DB_ERROR)?;
         let mut plant: Plant = serde_json::from_str(&raw).map_err(|_| DB_ERROR)?;
-        let (result, modified) = f(&mut plant)?;
+        let (result, modified) = f(&mut plant, &tx)?;
         if modified {
+            control::journal(&tx, &mut plant, actor).map_err(|_| DB_ERROR)?;
             tx.execute(
                 "UPDATE plant SET data=? WHERE id=1",
                 [serde_json::to_string(&plant).unwrap()],
@@ -132,11 +142,45 @@ async fn snapshot(State(app): State<Shared>, h: HeaderMap) -> Resp {
     })
 }
 async fn action(State(app): State<Shared>, h: HeaderMap, Json(cmd): Json<Value>) -> Resp {
-    let admin = app.role(&h)?;
-    app.update(|p| {
-        let out = p.apply(&cmd, admin, &app.config).map_err(invalid)?;
-        Ok((Json(out).into_response(), true))
-    })
+    let actor = app.person(&h)?;
+    let admin = actor.admin();
+    tokio::task::spawn_blocking(move || {
+        let measured=if cmd["op"]=="measure" {
+            let i=cmd["station"].as_u64().ok_or_else(||invalid("Select a parameter."))? as usize;
+            let p=app.update(|state|{
+                let point=state.plan.points.get(i).filter(|p|!p.archived)
+                    .ok_or_else(||invalid("Select an active parameter."))?;
+                if cmd["version"]!=state.plan.version {
+                    return Err(invalid("Configuration changed. Check the latest limits."));
+                }
+                Ok((point.clone(),false))
+            })?;
+            Some(model::measure(&cmd,&p).map_err(invalid)?)
+        }else{None};
+        app.transaction(&actor.email, |p, db| {
+            if cmd["op"] == "configure" && !admin {
+                return Err((StatusCode::FORBIDDEN, "Administrator required."));
+            }
+            let out = p.apply_checked(&cmd, admin, &app.config, measured).map_err(invalid)?;
+            if cmd["op"] == "configure" {
+                let reason = model::field(&cmd, "reason").map_err(invalid)?;
+                if !(5..=500).contains(&reason.len()) {
+                    return Err(invalid("Give a reason of 5 to 500 bytes."));
+                }
+                control::publish(db,&p.plan,&actor.email,reason).map_err(|_|DB_ERROR)?;
+            }
+            let records:Vec<_>=p.pending.iter().map(|(_,s,_)|&s.record).collect();
+            p.events.push(json!({"kind":cmd["op"],"station":cmd["station"],"records":records,"result":out,"version":p.plan.version}));
+            Ok((Json(out).into_response(),true))
+        })
+    }).await.map_err(|_|DB_ERROR)?
+}
+async fn revisions(State(app): State<Shared>, h: HeaderMap) -> Resp {
+    if !app.role(&h)? {
+        return Err((StatusCode::FORBIDDEN, "Administrator required."));
+    }
+    let result = control::history(&app.db.lock().unwrap()).map_err(|_| DB_ERROR)?;
+    Ok(Json(result).into_response())
 }
 async fn eml(State(app): State<Shared>, h: HeaderMap, Path(id): Path<usize>) -> Resp {
     if !app.role(&h)? {
@@ -263,14 +307,31 @@ async fn main() {
     )
     .unwrap();
     accounts::initialize(&db);
+    control::schema(&db).unwrap();
     let app = Arc::new(App {
         db: Mutex::new(db),
         auth: Mutex::new(Auth::default()),
         config: Config::load(),
         passwords: [password("operator"), password("admin")],
     });
-    app.update(|p| {
+    app.transaction("Migration", |p, db| {
         p.upgrade_layout();
+        let history = control::history(db).map_err(|_| DB_ERROR)?;
+        let entries = history["entries"].as_array().unwrap();
+        if entries.is_empty() {
+            control::publish(
+                db,
+                &p.plan,
+                "System",
+                "Initial layout and imported training records",
+            )
+            .map_err(|_| DB_ERROR)?;
+            p.migrate_records();
+        } else if history["valid"] != true || entries.last().unwrap()["plan"] != json!(p.plan) {
+            return Err(invalid(
+                "Configuration history failed verification. Restore an approved backup.",
+            ));
+        }
         for j in &mut p.jobs {
             if j.status == "Sending" {
                 j.status = "Unconfirmed".into();
@@ -302,9 +363,13 @@ async fn main() {
         .route("/api/suggest", post(accounts::suggest))
         .route("/api/providers", get(accounts::providers))
         .route("/api/state", get(snapshot))
+        .route("/api/revisions", get(revisions))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
-        .route("/api/action", post(action))
+        .route(
+            "/api/action",
+            post(action).layer(DefaultBodyLimit::max(24_000_000)),
+        )
         .route("/api/mail/{id}", get(eml))
         .fallback_service(ServeDir::new("dist"))
         .layer(DefaultBodyLimit::max(32768))

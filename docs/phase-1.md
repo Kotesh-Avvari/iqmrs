@@ -11,13 +11,17 @@ Use the [online team console](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt
 5. The invited person opens the link, signs in with ChatGPT under the invited address in the same tab, and selects **Accept invitation**. The link expires in 24 hours and works once. **Resend** issues a replacement and cancels the prior link. **Disable** removes team access and invalidates a pending link. Re-enable and resend if the person never activated.
 6. Select **Refresh** to see the active member. The public simulator remains available independently. Invitations made in the owner's private preview or on another server do not transfer here.
 
+## Configure the online line map
+
+Choose **Line setup** as an owner or administrator. Follow the [configuration exercise](configuration.md) to publish a new checkpoint, check its diagram and guide and inspect a batch of training readings. Confirm **Routing** for that parameter before sending an alert. A newly added parameter has no assigned team contact. The shared view runs on the CPU. Changes stay within this team. Use **Refresh** to pick up a teammate's changes.
+
 ## Route a shared training incident
 
 1. In **Routing**, choose **SPR4.1 · OP7 · WS**. Select the responsible line and failure contact and an escalation manager. Save the route. For a management exercise the same approved account can cover both roles.
-2. In **Cases**, select that checkpoint and **Simulate spike**. A shared case opens. A second spike for the same open parameter is blocked. Confirm the address on **Send alert**. The fixed training message contains the failure tree and a link to the case.
+2. In **Cases**, select that checkpoint and **Simulate spike**. A shared case opens. A second spike for the same open parameter is blocked. Confirm the address on **Send alert**. The training message for the recorded revision contains the failure tree and a link to the case.
 3. Leave the case unacknowledged for ten seconds. The escalation action becomes available. Confirm **Send escalation** for the manager. In the browser, each Gmail write needs its own deliberate action. No background process sends on the visitor's behalf.
 4. An authorized teammate can refresh, open the case, acknowledge it, record the hold, investigate, propose an action and enter validation results. A second writer with an old version must refresh. An administrator reviews the lesson, returns the case for more evidence or approves closure. Send the optional closure notice from the closed incident.
-5. Check the case email view or **Delivery log**. The online route is checked at send time. A disabled recipient cannot receive a new routed notification. Logs show the latest 100 attempts. The team view loads up to 200 profiles and the latest 50 cases with open cases first. Use only training data. All active team members can see shared cases. Additional 8D worksheet notes stay in the browser tab.
+5. Check the case email view or **Delivery log**. The online route is checked at send time. A disabled recipient cannot receive a new routed notification. Logs show the latest 100 attempts. The team view loads up to 200 profiles and up to 306 cases with open cases first. Use only training data. All active team members can see shared cases. Additional 8D worksheet notes stay in the browser tab.
 
 ## If a message is missing
 

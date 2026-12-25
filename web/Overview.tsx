@@ -1,3 +1,6 @@
+import recipe from '../plc/scenario.json';
+import { order, modeFor, limits } from './plan';
+import { Measurements } from './Configuration';
 import { useState } from 'react';
 import {
   Play,
@@ -42,19 +45,26 @@ export function Overview({
   index: number;
   setIndex: (i: number) => void;
 }) {
-  const { stations, cases, run } = data.plant;
+  const { stations, cases, run, plan: layout } = data.plant;
+  const ordered = order(layout);
+  const lines = layout.lines.filter((l) => !l.archived);
   const [filter, setFilter] = useState(0),
     [status, setStatus] = useState('All'),
     [modal, show] = useState(''),
     [n, N] = useState('400'),
     [r, Rej] = useState('16');
   const s = stations[index],
-    mode = data.modes[s.mode],
+    mode = modeFor(s, data.modes),
     x = last(s),
     incident = cases.find((c) => c.stage < 6 && c.station === index);
   const rows = stations
-    .filter((t) => (!filter || t.line === filter) && (status === 'All' || last(t).status === status))
-    .sort((a, b) => rate(last(b)) - rate(last(a)));
+    .filter(
+      (t) =>
+        !t.trace.point.archived &&
+        (!filter || t.line === filter) &&
+        (status === 'All' || last(t).status === status),
+    )
+    .sort((a, b) => (last(b).n ? rate(last(b)) : -1) - (last(a).n ? rate(last(a)) : -1));
   const openCount = cases.filter((c) => c.stage < 6).length;
   const confirmMail = s.rule.enabled || incident?.route.enabled;
   const running = run?.running;
@@ -66,7 +76,7 @@ export function Overview({
     )
       return;
     try {
-      await command({ op, station: index, n: +n, r: +r, confirm: !!confirmMail });
+      await command({ op, version: layout.version, station: index, n: +n, r: +r, confirm: !!confirmMail });
       show('');
     } catch {}
   };
@@ -79,9 +89,14 @@ export function Overview({
     <>
       <Heading
         name="Assembly quality"
-        sub={`Four lines · ${layout.lines.reduce((sum, l) => sum + l.count, 0)} stations · ${new Set(stations.map((s) => s.line + '-' + s.op)).size} monitored checkpoints`}
+        sub={`${lines.length} lines · ${lines.reduce((sum, l) => sum + l.count, 0)} stations · ${new Set(stations.filter((s) => !s.trace.point.archived).map((s) => s.line + '-' + s.op + '-' + s.trace.point.checkpoint)).size} monitored checkpoints`}
         actions={
           <>
+            {s.trace.point.low != null && (
+              <button onClick={() => show('measure')} disabled={running}>
+                Import measurements
+              </button>
+            )}
             <button onClick={() => show('sample')} disabled={running}>
               <Plus />
               Add sample
@@ -110,7 +125,7 @@ export function Overview({
               const t = stations[i];
               return (
                 <option key={i} value={i}>
-                  {line(t.line)} · OP{t.op} · {data.modes[t.mode].name} · {t.id}
+                  {t.trace.lineName} · OP{t.op} · {t.trace.point.name} · {t.id}
                 </option>
               );
             })}
@@ -119,7 +134,8 @@ export function Overview({
         {running ? (
           <button className="quiet" onClick={() => pick(run.station)}>
             <span className="pulse" />
-            {stations[run.station].id} · {fmt(run.n)} inspected · {fmt(run.r)} rejected · {run.step}/8 s
+            {stations[run.station].id} · {fmt(run.n)} inspected · {fmt(run.r)} rejected · {run.step} s ·{' '}
+            {recipe.windowSeconds} s windows
           </button>
         ) : (
           <small>
@@ -131,10 +147,12 @@ export function Overview({
       <section className={'responsebar between ' + (incident ? 'alert' : '')}>
         <div>
           <b>
-            {line(s.line)} · OP{s.op} · {mode.name} · {pct(rate(x))}
+            {s.trace.lineName} · OP{s.op} · {mode.name} · {pct(rate(x))}
           </b>
           <small>
-            {x.r} rejected of {fmt(x.n)} · {time(x.at)} · {x.source}
+            {x.n ? x.r + ' rejected of ' + fmt(x.n) + ' · ' + time(x.at) + ' · ' : ''}
+            {x.source} {x.engine && ' · ' + x.engine} {x.trace && ' · v' + x.trace.version} · Current v
+            {layout.version} · {limits(s.trace.point)}
             {incident && ' · ' + inc(incident.id) + ' · ' + stages[incident.stage]}
           </small>
         </div>
@@ -173,9 +191,9 @@ export function Overview({
         </div>
         <div className="row">
           <select aria-label="Filter line" value={filter} onChange={(e) => setFilter(+e.target.value)}>
-            {[0, 1, 2, 3, 4].map((i) => (
+            {[0, ...layout.lines.map((l, i) => (l.archived ? 0 : i + 1)).filter(Boolean)].map((i) => (
               <option key={i} value={i}>
-                {i ? line(i) : 'All lines'}
+                {i ? layout.lines[i - 1].name : 'All lines'}
               </option>
             ))}
           </select>
@@ -209,10 +227,10 @@ export function Overview({
               return (
                 <tr key={t.id} aria-selected={s === t} onClick={() => pick(stations.indexOf(t))}>
                   <td>
-                    {line(t.line)} · OP{t.op}
+                    {t.trace.lineName} · OP{t.op}
                   </td>
                   <td>
-                    <b>{data.modes[t.mode].name}</b> <code>{t.id}</code>
+                    <b>{t.trace.point.name}</b> <code>{t.id}</code>
                   </td>
                   <td>{fmt(v.n)}</td>
                   <td>{v.r}</td>
@@ -248,9 +266,31 @@ export function Overview({
       {modal && (
         <Modal
           close={() => show('')}
-          title={s.id + ' · ' + (modal === 'tree' ? 'Failure tree' : 'Manual sample')}
+          title={
+            s.id +
+            ' · ' +
+            (modal === 'tree' ? 'Failure tree' : modal === 'measure' ? 'Measurement batch' : 'Manual sample')
+          }
         >
-          {modal === 'tree' ? (
+          {modal === 'measure' ? (
+            <>
+              <b>{mode.context}</b>
+              <Measurements
+                submit={async (values) => {
+                  if (confirmMail && !confirm('This route can send real Gmail alerts. Inspect and notify?'))
+                    return;
+                  await command({
+                    op: 'measure',
+                    values,
+                    station: index,
+                    version: layout.version,
+                    confirm: !!confirmMail,
+                  });
+                  show('');
+                }}
+              />
+            </>
+          ) : modal === 'tree' ? (
             <Tree mode={mode} />
           ) : (
             <form
@@ -260,7 +300,7 @@ export function Overview({
               }}
             >
               <p>
-                {line(s.line)} · OP{s.op} · {mode.name}
+                {s.trace.lineName} · OP{s.op} · {mode.name}
               </p>
               <div className="two">
                 <label>
@@ -287,7 +327,8 @@ export function Overview({
                 </label>
               </div>
               <p>
-                Sample rate <b>{+n ? pct((+r * 100) / +n) : '—'}</b> · Critical limit 2.00%
+                Sample rate <b>{+n ? pct((+r * 100) / +n) : '—'}</b> · Critical limit {s.trace.point.critical}
+                %
               </p>
               <button className="solid">Record sample</button>
             </form>

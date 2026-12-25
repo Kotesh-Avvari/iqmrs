@@ -1,3 +1,4 @@
+import { frozen, modeFor } from './plan';
 import { useState, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Check, Download, ClipboardPenLine, Mail, GitFork } from 'lucide-react';
 import {
@@ -61,8 +62,8 @@ export function Investigation({
   demo?: boolean;
   shared?: boolean;
 }) {
-  const s = data.plant.stations[c.station],
-    m = data.modes[s.mode],
+  const s = frozen(data.plant.stations[c.station], c),
+    m = modeFor(s, data.modes, c),
     w = c.work,
     t = c.stage,
     signal = c.signals[0];
@@ -147,7 +148,7 @@ export function Investigation({
   }, [t, demo]);
   const readonly = !data.admin && t === 5;
   const linked = data.plant.cases.filter(
-    (a) => a.stage === 6 && a !== c && data.plant.stations[a.station].mode === s.mode,
+    (a) => a.stage === 6 && a !== c && frozen(data.plant.stations[a.station], a).mode === s.mode,
   );
   return (
     <>
@@ -157,7 +158,7 @@ export function Investigation({
       </button>
       <Heading
         name={m.defect}
-        sub={inc(c.id) + '  /  ' + line(s.line) + ' OP' + s.op + '  /  ' + s.id + '  /  ' + signal.source}
+        sub={inc(c.id) + ' · ' + m.context + ' · ' + signal.source}
         actions={
           <>
             <Quality c={c} s={s} m={m} demo={demo} user={data.user?.email} />
@@ -212,7 +213,7 @@ export function Investigation({
                 }
               </h2>
               {examples[t] && (t !== 2 || branch === 0 || branch === 1) && !readonly && (
-                <button type="button" className="quiet" onClick={fill}>
+                <button type="button" className="quiet" disabled={busy} onClick={fill}>
                   <ClipboardPenLine />
                   Use example
                 </button>
@@ -418,6 +419,7 @@ export function Investigation({
         <aside>
           <div className="between">
             <h3>{s.id} · First signal</h3>
+            <small style={{ overflowWrap: 'anywhere' }}>{signal.record}</small>
             <Status text={t === 6 ? 'Closed' : c.severity} />
           </div>
           <div className="reading">

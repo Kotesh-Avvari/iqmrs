@@ -1,3 +1,5 @@
+import { type Plan, traceAt, original, describe, identity } from './plan';
+export { original, traceAt, validate, describe, identity } from './plan';
 import catalog from '../src/catalog.json';
 import recipe from '../plc/scenario.json';
 import { type Point, type Case, type RecordData, type Data, layout, line, inc } from './domain';
@@ -13,17 +15,19 @@ const point = (r: number, at: number, base: number): Point => ({
   status: r >= 8 ? 'Critical' : r / 4 > limit(base, 400) ? 'Warning' : 'Normal',
   source: 'PLC simulator',
 });
-export function initial(index: number): Data {
+export function initial(index: number, plan: Plan = original): Data {
   const end = now();
-  const stations = layout.points.map(({ mode, line, op }, i) => {
+  const stations = plan.points.map(({ mode, line, op }, i) => {
     const m = catalog[mode];
     return {
       mode,
       line,
       op,
-      id: m.code + '-0' + line,
+      id: plan.points[i].id,
+      trace: traceAt(plan, i),
       rule: { to: 'Line owner', cc: m.name + ' specialist', manager: 'Quality manager', enabled: false },
-      samples: Array.from({ length: 24 }, (_, k) => ({
+      samples: Array.from({ length: i < original.points.length ? 24 : 0 }, (_, k) => ({
+        trace: traceAt(original, i),
         n: 1000,
         r: Math.min(
           9,
@@ -42,7 +46,7 @@ export function initial(index: number): Data {
   });
   stations.unshift(...stations.splice(index, 1));
   return {
-    plant: { stations, cases: [], jobs: [], audit: [], revision: 0, run: null },
+    plant: { plan, stations, cases: [], jobs: [], audit: [], revision: 0, run: null },
     modes,
     now: now(),
     admin: true,
@@ -53,7 +57,7 @@ export function initial(index: number): Data {
 export function note(c: Case, label: string) {
   c.events.push({ at: now(), label });
 }
-export function windowReading(d: Data, spike: boolean) {
+export function windowReading(d: Data, spike: boolean, batch?: { n: number; r: number }) {
   const s = d.plant.stations[0],
     m = modes[s.mode],
     i = spike ? recipe.windowSeconds : 0;
@@ -62,10 +66,23 @@ export function windowReading(d: Data, spike: boolean) {
     now(),
     m.base,
   );
+  const spec = s.trace.point;
+  if (batch) {
+    p.n = batch.n;
+    p.r = batch.r;
+    p.source = 'Measurement batch';
+    p.engine = 'CPU';
+  }
+  p.engine ??= 'Counters';
+  p.trace = s.trace;
+  p.record = crypto.randomUUID();
+  const rate = (100 * p.r) / p.n;
+  p.status = rate >= spec.critical ? 'Critical' : rate > limit(spec.base, p.n) ? 'Warning' : 'Normal';
   s.samples = [...s.samples.slice(-23), p];
-  if (p.status === 'Critical' && !d.plant.cases.length) {
+  if (p.status !== 'Normal' && !d.plant.cases.length) {
     const c: Case = {
       id: 45,
+      tree: m,
       station: 0,
       stage: 0,
       transport: 'Demo',
@@ -84,9 +101,9 @@ export function windowReading(d: Data, spike: boolean) {
 }
 export function message(d: Data, event: string): Envelope {
   const s = d.plant.stations[0],
-    m = modes[s.mode],
-    c = d.plant.cases[0];
-  const subject = `[IQMRS DEMO] ${line(s.line)} OP${s.op} / ${s.id} / ${event}`;
+    c = d.plant.cases[0],
+    m = c?.tree || modes[s.mode];
+  const subject = `[IQMRS DEMO] ${identity(s.trace)} / ${event}`;
   const body = [
     'IQMRS · Management demonstration',
     subject,
@@ -95,7 +112,13 @@ export function message(d: Data, event: string): Envelope {
       ? 'Your Gmail connection is working.'
       : [
           inc(c.id) + ' · ' + m.defect,
-          '16 of 400 inspections rejected (4.00%). Critical limit 2.00%.',
+          c.signals[0].r +
+            ' of ' +
+            c.signals[0].n +
+            ' inspections rejected (' +
+            ((100 * c.signals[0].r) / c.signals[0].n).toFixed(2) +
+            '%). ' +
+            describe(s.trace),
           event === 'Alert'
             ? 'The line owner and ' +
               m.name.toLowerCase() +
@@ -109,16 +132,16 @@ export function message(d: Data, event: string): Envelope {
   ].join('\n');
   return {
     event,
-    index: layout.points.findIndex((p) => p.line === s.line && p.mode === s.mode),
+    index: d.plant.plan.points.findIndex((p) => p.id === s.id),
     subject,
     body,
-    tree: event === 'Test' ? '' : decisionText(m),
+    tree: event === 'Test' ? '' : describe(s.trace) + '\n' + decisionText(c.tree || m),
   };
 }
 export function advance(d: Data, stage: number, v: any) {
   const c = d.plant.cases[0],
     s = d.plant.stations[0],
-    m = modes[s.mode],
+    m = c.tree || modes[s.mode],
     w = c.work;
   if (!c || stage !== c.stage || stage >= 6) throw Error('This step is already complete.');
   const required = (key: string) => {
@@ -169,7 +192,14 @@ export function advance(d: Data, stage: number, v: any) {
         c.attempts.push(structuredClone(w));
         next = 2;
         label = 'Validation failed. Investigation reopened';
-      } else s.samples.push({ ...point(0, now(), m.base), n: follow, source: 'Validation follow-up' });
+      } else
+        s.samples.push({
+          ...point(0, now(), m.base),
+          n: follow,
+          trace: c.signals[0].trace,
+          record: crypto.randomUUID(),
+          source: 'Validation follow-up',
+        });
       break;
     }
     case 5:

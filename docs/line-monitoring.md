@@ -1,6 +1,6 @@
 # From a rejection spike to the right operation
 
-Open the [browser simulator](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site/) or choose **Overview** in the installed application. Each panel combines a trend, a legend with the latest percentage, and a U-shaped station sequence. Read left to right along the top row and right to left along the bottom row.
+Open the [browser simulator](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site/) or choose **Overview** in the installed application. Each panel combines a trend, a legend with the latest percentage, and a station sequence. The default layout is U-shaped. Read left to right along the top row and right to left along the bottom row.
 
 ![Two simultaneous cases on SPR4.1 OP7 and SPR8 OP6](workflow/ws.png)
 
@@ -28,15 +28,15 @@ Together these give 45 stations, 18 monitored operations and 19 parameter histor
 ## Read the plots
 
 - The vertical axis is rejected first-pass inspections divided by all first-pass inspections for that parameter, multiplied by 100. The horizontal axis is local sample time. Every panel uses the same percentage scale. Time ranges follow the available samples for that line. The legend shows the latest reading per parameter, which may have a different timestamp from its neighbors.
-- Use **12 windows** or **24 windows** and the expand icon. Hover a point or focus the plot and use the left and right arrow keys to inspect the nearest recorded time. Escape dismisses the readout. Gaps over 15 minutes break the trace.
+- Use **12 windows** or **24 windows** and the expand icon. Hover a point or focus the plot and use the left and right arrow keys to inspect the nearest recorded time. Escape dismisses the readout. Gaps over 15 minutes and changes of revision break the trace. Hover to read the historical limit. Dashed guides show current critical rates.
 - Match each colored symbol to the OP. Gray operations provide layout context. Select a monitored operation to choose it in the simulator. OP9 on SPR4.1 cycles between its two checks. Pick a parameter in the legend to select it and click it again to emphasize its trace. Select it once more for the full comparison.
 - An open alert follows the incident until a reviewer closes it. A more recent normal sample alone cannot clear the incident. If two checks at one OP are open, use the individual alert rows to choose the correct case.
-- The chart uses synthetic example history plus recorded simulator or manual samples. The installed service can also flag a warning below 2% when the observed rate exceeds the parameter's three-sigma upper control limit. Quality must approve production rules and validate the sampling basis.
+- The chart uses synthetic example history plus recorded simulator or manual samples. The installed service can also flag a warning below the configured critical rate when the observed rate exceeds the parameter's three-sigma upper control limit. Quality must approve production rules and validate the sampling basis.
 
 ## Engineering handover
 
-[Station configuration](../src/lines.json) defines line sizes and OP assignments. Each point has a one-based line and OP plus a zero-based index into the [failure library](../src/catalog.json). A parameter occurs once per line in this prototype. Keep existing positions in both arrays stable. Appending is safe for the current storage model. Moving or reusing a slot needs a reviewed migration because it identifies routes, mobile subscriptions and cases. A new parameter also needs a legend symbol and color in [Lines.tsx](../web/Lines.tsx).
+Use [Line setup](configuration.md) to manage the layout, stations, grouped checkpoints, sequence, tolerance bounds and rejection rates. Each parameter has a stable identity. Choose from the six supplied failure trees. Display symbols follow the selected tree and new parameters receive a trace color. The initial map above remains available in the public rehearsal.
 
-The 2.2 server appends seven tracks to the original twelve. It retains prior checkpoint IDs, cases, real sample records and routing. Review every previous route against its new line name before enabling external sends. On first upgrade, old example history at idle stations can be refreshed. Back up the installation privately before upgrading.
+The [seed file](../src/lines.json) supplies the initial settings. Published changes are stored in the database. Back up the private installation before upgrading and verify all contact assignments after a change. [Architecture and migration details](architecture.md) explain how existing readings and incidents are retained.
 
 For each monitored OP record the actual parameter, units, eligible inspected count, rejected count, retest handling, window duration, alarm limits, responsible role and fallback. Where one part can fail two tests, maintain separate parameter counts. Verify the numbers against the HMI with [the trial checklist](plc-checklist.md). The [OPC UA reader](plc-setup.md) is a separate read-only single-station tool. The four-line view has no live plant connection.

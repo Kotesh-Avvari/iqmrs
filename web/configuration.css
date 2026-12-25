@@ -1,0 +1,249 @@
+.cfgbar {
+  margin: 22px 0 16px;
+}
+.cfggrid {
+  display: grid;
+  grid-template-columns: minmax(172px, 0.64fr) minmax(290px, 1.28fr) minmax(310px, 1fr);
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.cfggrid > * {
+  padding: 19px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cfggrid > aside {
+  background: #f1f5f3;
+}
+.cfggrid > section + section {
+  border-left: 1px solid var(--edge);
+}
+.cfggrid .between {
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.cfggrid .row {
+  gap: 5px;
+}
+.cfggrid button {
+  font-size: 12.5px;
+  min-height: 32px;
+  padding: 6px 9px;
+}
+.cfggrid .quiet {
+  padding: 5px 0;
+}
+.cfggrid input,
+.cfggrid select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  min-height: 37px;
+}
+.cfggrid label {
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cfggrid label,
+.cfggrid b {
+  font-size: 13px;
+}
+.cfggrid small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cfggrid .linechoice,
+.cfggrid .sequence button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  padding: 12px;
+}
+.cfggrid strong {
+  font-size: 16px;
+}
+.cfggrid .sequence button {
+  grid-template-columns: 46px 1fr auto;
+  gap: 7px;
+  font-size: 14px;
+  border-radius: 7px;
+  border-bottom: 1px solid var(--edge);
+}
+.config .sequence {
+  max-height: 460px;
+  overflow: auto;
+}
+.cfggrid button[aria-pressed='true'] {
+  background: #dbefe7;
+  color: #005747;
+  border-color: #91c7b5;
+}
+.cfgfields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.span2 {
+  grid-column: span 2;
+}
+.opselect {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 0 20px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.opselect button {
+  flex: 1;
+  min-width: 53px;
+  font-size: 12px;
+}
+.opselect .monitored {
+  border-color: #56958b;
+  color: #006658;
+}
+.cfggrid section > small {
+  margin-bottom: 14px;
+}
+.cfgempty {
+  padding: 50px 10px;
+  text-align: center;
+}
+.compliance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.compliance span {
+  max-width: 730px;
+  line-height: 1.5;
+}
+.compliance div {
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.trackScroll {
+  overflow-x: auto;
+  padding: 1px 6px 6px;
+  margin-inline: -6px;
+}
+.linepane .route {
+  column-gap: clamp(6px, 1.1vw, 22px);
+}
+.route.straight .turn {
+  border: none;
+  border-top: 1px solid #a7bab8;
+  right: 5%;
+}
+.route.straight .turn:before,
+.route.straight .turn:after {
+  display: none;
+}
+.keys button,
+.route button {
+  overflow-wrap: anywhere;
+}
+.linepane .keys button {
+  height: auto;
+}
+.linepane .keys button small {
+  font-size: 10px;
+}
+.linepane .route button {
+  height: auto;
+  min-height: 29px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1050px) {
+  .cfggrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cfggrid > aside {
+    grid-column: span 2;
+  }
+  .cfggrid .linechoice {
+    display: inline-grid;
+    width: auto;
+    vertical-align: top;
+  }
+  .cfggrid > aside p {
+    margin: 4px;
+  }
+}
+@media (max-width: 735px) {
+  .cfggrid {
+    display: block;
+  }
+  .cfggrid > * {
+    padding: 13px;
+  }
+  .cfggrid > section + section {
+    border-left: none;
+    border-top: 1px solid var(--edge);
+  }
+  .cfgfields {
+    gap: 6px;
+  }
+  .cfggrid .sequence button {
+    padding: 9px 6px;
+  }
+  .cfggrid .linechoice {
+    width: 50%;
+  }
+  .cfggrid .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .cfggrid .sequence {
+    max-height: 260px;
+  }
+}
+
+.cfggrid label.whole {
+  flex-direction: row;
+  align-items: center;
+  line-height: 1.35;
+  font-weight: 500;
+}
+.cfggrid label.whole input {
+  flex: 0 0 16px;
+  min-height: 16px;
+  margin: 0;
+}
+.linepane .keys button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.linepane .keys button > span.tracekey {
+  flex-shrink: 0;
+}
+.linepane .keys button small {
+  display: block;
+}
+.linepane .readout {
+  max-height: 150px;
+  overflow: hidden;
+}
+.team .switch {
+  flex-wrap: wrap;
+}
+.linehead h2,
+.responsebar b,
+.heading h1,
+.heading p {
+  overflow-wrap: anywhere;
+}

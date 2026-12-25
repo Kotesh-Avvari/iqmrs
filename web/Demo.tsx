@@ -1,3 +1,5 @@
+import { type Plan, original, order, modeFor } from './plan';
+import { Compliance } from './Configuration';
 import { useRef, useState, useEffect } from 'react';
 import {
   Play,
@@ -22,17 +24,22 @@ type LogEntry = { event: string; at: number; status: string; detail: string };
 const sections = ['Simulator', 'Incident', 'Lessons', 'Admin'];
 export function Demo({
   hosted = false,
+  plan: current = original,
   close,
   client = '',
 }: {
   hosted?: boolean;
+  plan?: Plan;
   close?: () => void;
   client?: string;
 }) {
+  const [plan] = useState(current);
+  const ordered = order(plan);
+  const first = plan.points[0].archived ? ordered[0].i : 0;
   const [page, show] = useState(hosted && location.search.includes('admin=1') ? 3 : 0),
-    [d, set] = useState<Data>(() => initial(0)),
+    [d, set] = useState<Data>(() => initial(first, plan)),
     [clock, tick] = useState(now()),
-    [index, pick] = useState(0),
+    [index, pick] = useState(first),
     [sender, connect] = useState<Mailbox>(),
     [id, change] = useState(client || localStorage.getItem('iqmrs-client') || ''),
     [busy, wait] = useState(false),
@@ -44,7 +51,7 @@ export function Demo({
     [start, run] = useState(0);
   const lock = useRef(false);
   const s = d.plant.stations[0],
-    m = modes[s.mode],
+    m = modeFor(s, modes),
     c = d.plant.cases[0],
     p = last(s),
     critical = !!c && c.stage < 6;
@@ -59,7 +66,7 @@ export function Demo({
       !confirm('Start a fresh rehearsal? Approved lessons stay in this tab. Sent emails remain in Gmail.')
     )
       return;
-    set(initial(i));
+    set(initial(i, plan));
     pick(i);
     run(0);
     arm(false);
@@ -137,7 +144,9 @@ export function Demo({
     windowReading(a, spike);
     set(a);
     run(now());
-    if (spike && sender && live) {
+    if (spike && !a.plant.cases.length)
+      fail('The simulated 4% rate did not cross this checkpoint’s limits. No incident opened.');
+    if (spike && sender && live && a.plant.cases.length) {
       arm(false);
       void deliver('Alert', a);
     }
@@ -248,7 +257,7 @@ export function Demo({
               <div>
                 <h1>Assembly quality</h1>
                 <p>
-                  {line(s.line)} · OP{s.op} · {m.name} · {s.id}
+                  {s.trace.lineName} · OP{s.op} · {m.name} · {s.id}
                 </p>
               </div>
               <select
@@ -259,7 +268,7 @@ export function Demo({
               >
                 {ordered.map(({ line: n, op, mode, i }) => (
                   <option key={i} value={i}>
-                    {line(n)} · OP{op} · {modes[mode].name}
+                    {plan.lines[n - 1].name} · OP{op} · {plan.points[i].name}
                   </option>
                 ))}
               </select>
@@ -283,7 +292,9 @@ export function Demo({
                         ? 'Manager escalation triggered.'
                         : `Escalates in ${Math.max(0, c.due - clock)} seconds unless acknowledged.`
                       : c.events.at(-1)?.label
-                    : p.r + ' rejects / ' + p.n + ' inspections · ' + p.source}
+                    : !p.n
+                      ? p.source
+                      : p.r + ' rejects / ' + p.n + ' inspections · ' + p.source}
                 </small>
               </div>
               <div className="row">
@@ -323,7 +334,7 @@ export function Demo({
                   ? undefined
                   : (i) => {
                       const t = d.plant.stations[i];
-                      reset(ordered.find((a) => a.line === t.line && a.mode === t.mode)!.i);
+                      reset(ordered.find((a) => a.id === t.id)!.i);
                     }
               }
               open={() => go(1)}
@@ -493,7 +504,7 @@ export function Demo({
             </div>
           </>
         )}
-        <footer>IQMRS · Training cases only · No release authority</footer>
+        <Compliance />
       </main>
       {mail && (
         <Modal close={() => view(false)} title="Demo mail activity">

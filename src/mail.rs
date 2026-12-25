@@ -207,10 +207,34 @@ pub struct Job {
     pub attempts: u32,
 }
 fn tree(station: &Station) -> String {
-    let m = &MODES[station.mode];
+    tree_at(&station.id, &station.trace, &MODES[station.mode])
+}
+fn tree_at(id: &str, trace: &serde_json::Value, m: &serde_json::Value) -> String {
+    let p = &trace["point"];
+    let bounds = if p["low"].is_number() {
+        format!(
+            " · {} to {} {}",
+            p["low"],
+            p["high"],
+            p["unit"].as_str().unwrap_or("")
+        )
+    } else {
+        String::new()
+    };
     let mut txt = format!(
         "IQMRS | {} | {}\n{}\n\n{}\n",
-        station.id,
+        format_args!(
+            "{} OP{} · {} · {} · {} · revision {} · critical {}%{} · tree {} v1",
+            trace["lineName"].as_str().unwrap_or(""),
+            p["op"],
+            id,
+            p["checkpoint"].as_str().unwrap_or(""),
+            p["name"].as_str().unwrap_or(""),
+            trace["version"],
+            p["critical"],
+            bounds,
+            m["key"].as_str().unwrap_or("")
+        ),
         m["defect"].as_str().unwrap(),
         m["instruction"].as_str().unwrap(),
         m["question"].as_str().unwrap()
@@ -231,13 +255,22 @@ impl Job {
         job.cc = copy(&c.route, c.escalated);
         job.event = event.into();
         let x = c.signals.last().unwrap();
-        let name = MODES[s.mode]["defect"].as_str().unwrap();
+        let name = c.tree["defect"].as_str().unwrap();
+        job.tree = tree_at(&s.id, &x.trace, &c.tree);
         job.subject = format!(
             "[IQMRS DEMO] INC-{:04} / {} / {} / {} / {}",
             c.id,
-            s.label(),
+            format_args!(
+                "{} OP{}",
+                x.trace["lineName"].as_str().unwrap_or(""),
+                x.trace["point"]["op"]
+            ),
             s.id,
-            name,
+            format_args!(
+                "{} · {}",
+                x.trace["point"]["name"].as_str().unwrap_or(""),
+                name
+            ),
             event
         );
         let status = match c.stage {

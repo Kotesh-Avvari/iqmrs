@@ -4,7 +4,7 @@ The decision is whether to assign staff time and authorize read-only access to o
 
 ## Readiness before the pilot
 
-Review the [example station map](line-monitoring.md) with Production and Quality. Confirm actual OP counts, WS and VS terminology, the two example OP9 checks, parameter-specific limits and ownership. Test [Phase 1 invitations and email](phase-1.md) with consenting training accounts. Record receipt, acknowledgement and closure times separately. The public simulator and the team database must contain training records only.
+Complete the [QMS gap assessment](qms.md), document the approved [line revision](configuration.md) and qualify [CPU and optional GPU results](cuda.md) on the proposed hardware. Review the [example station map](line-monitoring.md) with Production and Quality. Confirm actual OP counts, WS and VS terminology, the two example OP9 checks, parameter-specific limits and ownership. Test [Phase 1 invitations and email](phase-1.md) with consenting training accounts. Record receipt, acknowledgement and closure times separately. The public simulator and the team database must contain training records only.
 
 ## Why run it
 

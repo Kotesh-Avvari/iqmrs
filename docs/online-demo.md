@@ -2,6 +2,8 @@
 
 [Open the IQMRS management demo](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site). The rehearsal is publicly accessible with simulated data. Sign in with ChatGPT for Gmail. For shared cases and colleague invitations, follow the [team console guide](phase-1.md).
 
+The public rehearsal keeps the original four lines. To demonstrate a changed layout or new tolerance, use [Team console → Line setup](configuration.md) with administrator access.
+
 ## Before the meeting
 
 1. Open **Admin → Connect Gmail**. Allow access if prompted. If the account is missing, open ChatGPT **Settings → Apps → Gmail**, connect the authorized account, return to IQMRS and try again. If prompted to authorize, complete the redirect and press **Connect Gmail** again. Company policy can restrict sending.

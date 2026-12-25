@@ -338,8 +338,8 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
                     My alert checkpoint
                     <select name="station" defaultValue={me.station ?? 0}>
                       {data.plant.stations.map((s, i) => (
-                        <option key={i} value={i}>
-                          {line(s.line)} · OP{s.op} · {s.id} · {data.modes[s.mode].name}
+                        <option disabled={s.trace.point.archived} key={i} value={i}>
+                          {s.trace.lineName} · OP{s.op} · {s.id} · {s.trace.point.name}
                         </option>
                       ))}
                     </select>

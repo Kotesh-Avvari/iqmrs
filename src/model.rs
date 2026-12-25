@@ -1,3 +1,4 @@
+use crate::control::Plan;
 use crate::mail::{Config, Job};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -10,7 +11,7 @@ impl Station {
     pub fn label(&self) -> String {
         format!(
             "{} OP{}",
-            LAYOUT["lines"][self.line - 1]["name"].as_str().unwrap(),
+            self.trace["lineName"].as_str().unwrap_or("Line"),
             self.op
         )
     }
@@ -51,6 +52,12 @@ pub struct Rule {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Sample {
+    #[serde(default)]
+    pub trace: Value,
+    #[serde(default)]
+    pub record: String,
+    #[serde(default)]
+    pub engine: String,
     pub n: u32,
     pub r: u32,
     pub at: i64,
@@ -59,6 +66,8 @@ pub struct Sample {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Station {
+    #[serde(default)]
+    pub trace: Value,
     pub id: String,
     pub mode: usize,
     pub line: usize,
@@ -69,6 +78,8 @@ pub struct Station {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Incident {
+    #[serde(default)]
+    pub tree: Value,
     pub id: usize,
     pub station: usize,
     pub stage: usize,
@@ -95,6 +106,12 @@ pub struct Run {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct State {
+    #[serde(default)]
+    pub plan: Plan,
+    #[serde(skip)]
+    pub pending: Vec<(String, Sample, Option<Vec<u8>>)>,
+    #[serde(skip)]
+    pub events: Vec<Value>,
     pub stations: Vec<Station>,
     pub cases: Vec<Incident>,
     pub jobs: Vec<Job>,
@@ -103,9 +120,11 @@ pub struct State {
     pub revision: u64,
 }
 pub fn classify(mode: usize, n: u32, r: u32) -> String {
-    let b = MODES[mode]["base"].as_f64().unwrap();
+    decide(MODES[mode]["base"].as_f64().unwrap(), 2., n, r)
+}
+fn decide(b: f64, critical: f64, n: u32, r: u32) -> String {
     let p = 100. * r as f64 / n as f64;
-    if p >= 2. {
+    if p >= critical {
         "Critical"
     } else if p > b + 3. * (b * (100. - b) / n as f64).sqrt() {
         "Warning"
@@ -119,8 +138,39 @@ impl Incident {
         self.events.push(json!({"at":now(),"label":text}));
     }
 }
+pub struct Measured {
+    raw: Vec<u8>,
+    n: u32,
+    r: u32,
+    engine: &'static str,
+}
+// Compute without holding the plant database lock. apply_checked checks the
+// plan revision, contact confirmation and station state again at commit.
+pub fn measure(cmd: &Value, p: &crate::control::Parameter) -> Result<Measured> {
+    let rows = cmd["values"]
+        .as_array()
+        .filter(|v| !v.is_empty() && v.len() <= 1_000_000)
+        .ok_or("Enter between 1 and 1,000,000 measurements.")?;
+
+    let (Some(lo), Some(hi)) = (p.low, p.high) else {
+        return Err("Define both tolerance bounds before importing readings.");
+    };
+    let values: Vec<f64> = rows
+        .iter()
+        .map(|a| {
+            a.as_f64()
+                .filter(|x| x.is_finite() && x.abs() <= 1e12)
+                .ok_or("Invalid measurement.")
+        })
+        .collect::<Result<_>>()?;
+    let raw = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let n = values.len() as u32;
+    let (r, engine) = crate::compute::inspect(values, lo, hi);
+    Ok(Measured { raw, n, r, engine })
+}
 impl State {
     pub fn initial() -> Self {
+        let plan = Plan::default();
         let mut stations = vec![];
         let end = now();
         for (i, slot) in LAYOUT["points"].as_array().unwrap().iter().enumerate() {
@@ -139,6 +189,9 @@ impl State {
                     .round() as u32;
                     let r = r.min(9);
                     Sample {
+                        trace: plan.trace(i),
+                        record: uuid::Uuid::new_v4().to_string(),
+                        engine: "Example".into(),
                         n: 1000,
                         r,
                         at: end - (24 - k as i64) * 300,
@@ -154,6 +207,7 @@ impl State {
                 enabled: false,
             };
             stations.push(Station {
+                trace: plan.trace(i),
                 id: format!("{code}-0{line}"),
                 mode,
                 line,
@@ -163,6 +217,9 @@ impl State {
             })
         }
         Self {
+            plan,
+            pending: vec![],
+            events: vec![],
             stations,
             cases: vec![],
             jobs: vec![],
@@ -174,7 +231,10 @@ impl State {
     // Indices identify existing incidents, subscriptions and routes. Never reorder them.
     pub fn upgrade_layout(&mut self) {
         let template = Self::initial();
-        assert!(self.stations.len() <= template.stations.len());
+        if self.stations.len() >= template.stations.len() && self.stations.iter().all(|s| s.op != 0)
+        {
+            return;
+        }
         for (i, new) in template.stations.into_iter().enumerate() {
             if let Some(s) = self.stations.get_mut(i) {
                 assert_eq!(s.id, new.id);
@@ -194,22 +254,66 @@ impl State {
             }
         }
     }
+    pub fn migrate_records(&mut self) {
+        for (i, s) in self.stations.iter_mut().enumerate() {
+            s.trace = self.plan.trace(i);
+            for a in &mut s.samples {
+                if a.record.is_empty() {
+                    a.record = uuid::Uuid::new_v4().to_string();
+                    a.trace = s.trace.clone();
+                    a.engine = "Legacy import".into();
+                }
+                self.pending.push((s.id.clone(), a.clone(), None));
+            }
+        }
+        for c in &mut self.cases {
+            let s = &self.stations[c.station];
+            if c.tree.is_null() {
+                c.tree = MODES[s.mode].clone()
+            }
+            for a in &mut c.signals {
+                if a.record.is_empty() {
+                    if let Some(found) = s.samples.iter().find(|b| {
+                        b.at == a.at
+                            && b.n == a.n
+                            && b.r == a.r
+                            && b.status == a.status
+                            && b.source == a.source
+                    }) {
+                        *a = found.clone()
+                    } else {
+                        a.record = uuid::Uuid::new_v4().to_string();
+                        a.trace = s.trace.clone();
+                        a.engine = "Legacy import".into();
+                        self.pending.push((s.id.clone(), a.clone(), None));
+                    }
+                }
+            }
+        }
+    }
     fn enqueue(&mut self, j: usize, event: &str) {
+        self.events
+            .push(json!({"kind":event,"incident":self.cases[j].id,"stage":self.cases[j].stage}));
         let c = &self.cases[j];
         let station = &self.stations[c.station];
         self.jobs.push(Job::new(self.jobs.len(), station, c, event))
     }
     fn sample(&mut self, i: usize, n: u32, r: u32, source: &str, config: &Config) -> Option<usize> {
         let s = &mut self.stations[i];
-        let status = classify(s.mode, n, r);
+        let p = &self.plan.points[i];
+        let status = decide(p.base, p.critical, n, r);
         let at = now();
         let x = Sample {
+            trace: s.trace.clone(),
+            record: uuid::Uuid::new_v4().to_string(),
+            engine: "Counters".into(),
             at,
             n,
             r,
             status: status.clone(),
             source: source.into(),
         };
+        self.pending.push((s.id.clone(), x.clone(), None));
         s.samples.push(x.clone());
         if s.samples.len() > 144 {
             s.samples.remove(0);
@@ -242,6 +346,7 @@ impl State {
         }
         let j = self.cases.len();
         let mut c = Incident {
+            tree: MODES[s.mode].clone(),
             id: j + 45,
             station: i,
             stage: 0,
@@ -305,11 +410,26 @@ impl State {
         }
         changed
     }
+    #[cfg(test)]
     pub fn apply(&mut self, cmd: &Value, admin: bool, config: &Config) -> Result<Value> {
+        self.apply_checked(cmd, admin, config, None)
+    }
+    pub fn apply_checked(
+        &mut self,
+        cmd: &Value,
+        admin: bool,
+        config: &Config,
+        measured: Option<Measured>,
+    ) -> Result<Value> {
         let kind = field(cmd, "op")?;
         let index = || {
             number(cmd, "station").and_then(|n| {
-                if (n as usize) < self.stations.len() {
+                if self
+                    .plan
+                    .points
+                    .get(n as usize)
+                    .is_some_and(|p| !p.archived)
+                {
                     Ok(n as usize)
                 } else {
                     Err("Unknown station.")
@@ -318,7 +438,16 @@ impl State {
         };
         let mut out = json!({});
         match kind {
-            "start" | "sample" => {
+            "configure" if admin => {
+                self.configure(cmd)?;
+                out = json!({"label":"Configuration published","version":self.plan.version})
+            }
+            "start" | "sample" | "measure" => {
+                if (cmd.get("version").is_some() || self.plan.version > 1)
+                    && cmd["version"] != self.plan.version
+                {
+                    return Err("Configuration changed. Recheck the current limits.");
+                }
                 let i = index()?;
                 if self.run.as_ref().is_some_and(|r| r.running) {
                     return Err("Stop the current simulator first.");
@@ -342,6 +471,18 @@ impl State {
                         last: now(),
                         incident: None,
                     });
+                } else if kind == "measure" {
+                    let Measured { raw, n, r, engine } =
+                        measured.ok_or("Re-submit the batch for inspection.")?;
+                    let j = self.sample(i, n, r, "Measurement batch", config);
+                    let (_, sample, blob) = self.pending.last_mut().unwrap();
+                    *blob = Some(raw);
+                    sample.engine = engine.into();
+                    self.stations[i].samples.last_mut().unwrap().engine = engine.into();
+                    if let Some(k) = j {
+                        self.cases[k].signals.last_mut().unwrap().engine = engine.into();
+                    }
+                    out = json!({"id":j.map(|k|k+45),"n":n,"r":r,"engine":engine,"label":format!("{r} of {n} rejected · {engine}")});
                 } else {
                     let (n, r) = counts(cmd, "n", "r")?;
                     out = json!({"id":self.sample(i,n,r,"Manual sample",config).map(|j|j+45)});
@@ -361,6 +502,7 @@ impl State {
                     let rule: Rule =
                         serde_json::from_value(cmd["rule"].clone()).map_err(|_| "Invalid rule.")?;
                     config.validate(&rule)?;
+                    self.events.push(json!({"kind":"Route changed","station":station.id,"previous":station.rule,"rule":rule,"version":self.plan.version}));
                     self.audit.push(json!({"at":now(),"station":station.id,"previous":station.rule,"rule":rule}));
                     station.rule = rule;
                     self.revision += 1;
@@ -420,9 +562,7 @@ impl State {
                         let cause = if b == 2 {
                             field(v, "cause")?
                         } else {
-                            MODES[self.stations[c.station].mode]["paths"][b][2]
-                                .as_str()
-                                .unwrap()
+                            c.tree["paths"][b][2].as_str().unwrap()
                         };
                         c.work = json!({"owner":c.work["owner"],"hold":c.work["hold"],"cause":cause,"branch":b,"evidence":field(v,"evidence")?});
                     }
@@ -438,6 +578,7 @@ impl State {
                             .filter(|a| a.len() == 4 && a.iter().all(Value::is_boolean))
                             .ok_or("Check the validation plan.")?;
                         c.work["trial"] = json!({"n":n,"r":r,"follow":f,"rejects":g,"checks":checks,"notes":field(v,"notes")?});
+                        self.events.push(json!({"kind":"Validation trial","case":c.id,"trial":c.work["trial"],"trace":c.signals[0].trace}));
                         if n < 200 || f < 200 || r + g != 0 || checks.iter().any(|x| x != true) {
                             c.attempts.push(c.work.clone());
                             label = "Validation failed. Investigation reopened";
@@ -445,13 +586,18 @@ impl State {
                             notify = Some("Validation failed");
                         } else {
                             let s = &mut self.stations[c.station];
-                            s.samples.push(Sample {
+                            let point = Sample {
+                                trace: c.signals[0].trace.clone(),
+                                record: uuid::Uuid::new_v4().to_string(),
+                                engine: "Counters".into(),
                                 n: f,
                                 r: g,
                                 at: now(),
                                 status: "Normal".to_string(),
                                 source: "Validation follow-up".into(),
-                            });
+                            };
+                            self.pending.push((s.id.clone(), point.clone(), None));
+                            s.samples.push(point);
                         }
                     }
                     5 if admin => {
@@ -471,6 +617,7 @@ impl State {
                     }
                     _ => return Err("Administrator sign-off required."),
                 }
+                self.events.push(json!({"kind":"Case step","case":c.id,"from":stage,"to":next,"work":c.work,"trace":c.signals[0].trace}));
                 c.stage = next;
                 c.record(label);
                 if let Some(event) = notify {

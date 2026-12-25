@@ -60,14 +60,15 @@ export function Quality({
       'D2 · Problem',
       m.defect +
         ' at ' +
-        line(s.line) +
+        s.trace.lineName +
         ' OP' +
         s.op +
         ' / ' +
         s.id +
         ' · ' +
         pct(rate(c.signals[0])) +
-        ' rejected',
+        ' rejected · ' +
+        m.context,
     ],
     ['D3 · Containment', w.hold],
     ['D4 · Cause and evidence', [w.cause, w.evidence].filter(Boolean).join('. ')],
@@ -99,7 +100,7 @@ export function Quality({
             </div>
             <p>
               {c.stage === 6 ? 'Approved training case' : 'Draft · investigation in progress'} ·{' '}
-              {line(s.line)} OP{s.op} · {s.id} · {inc(c.id)}
+              {s.trace.lineName} OP{s.op} · {s.id} · {inc(c.id)}
             </p>
             <dl>
               {docs.map(([k, v]) => (

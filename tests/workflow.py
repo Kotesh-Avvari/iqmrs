@@ -114,6 +114,7 @@ def exercise(p, temp, inbox):
     click('Use example')
     capture('validation', '.paper')
     click('Evaluate results')
+    p.locator('[name=reviewer]').wait_for()
     click('Use example')
     p.check('input[type=checkbox]')
     click('Approve & close')

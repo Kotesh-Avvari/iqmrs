@@ -31,6 +31,43 @@ export async function team(request, env, ctx, messages, logic) {
   const q = (sql, ...args) => (args.length ? env.DB.prepare(sql).bind(...args) : env.DB.prepare(sql));
   const all = async (sql, ...args) => (await q(sql, ...args).all()).results;
   const run = async (sql, ...args) => (await q(sql, ...args).run()).meta.changes;
+  const current = async (write = false) => {
+    const last = await q('SELECT plan,digest FROM plan_versions ORDER BY version DESC LIMIT 1').first();
+    if (last) return { plan: JSON.parse(last.plan), digest: last.digest };
+    if (write) {
+      const reason = 'Original training layout',
+        body = JSON.stringify(logic.original),
+        trees = JSON.stringify(logic.modes);
+      const hash = await signature(1, 0, 'System', reason, body, trees, '');
+      await run(
+        'INSERT OR IGNORE INTO plan_versions VALUES(?,?,?,?,?,?,?,?)',
+        1,
+        0,
+        'System',
+        reason,
+        body,
+        trees,
+        '',
+        hash,
+      );
+      return current();
+    }
+    return { plan: logic.original, digest: '' };
+  };
+  const signature = (version, at, actor, reason, plan, trees, previous) =>
+    digest(JSON.stringify([version, at, actor, reason, plan, trees, previous]));
+  const restore = (row) => {
+    const c = JSON.parse(row.state);
+    const t = logic.traceAt(logic.original, row.slot < logic.original.points.length ? row.slot : 0);
+    for (const x of c.signals)
+      if (!x.trace) {
+        x.trace = t;
+        x.engine = 'Legacy import';
+        x.record = 'legacy-' + row.id;
+      }
+    c.tree ??= logic.modes[t.point.mode];
+    return c;
+  };
   try {
     const root = me === env.IQMRS_OWNER;
     const role = root
@@ -39,6 +76,45 @@ export async function team(request, env, ctx, messages, logic) {
     const admin = root || role === 'admin';
     if (request.method === 'GET') {
       if (!role) return reply({ me, role: 'visitor' });
+      if (url.searchParams.has('history')) {
+        if (!admin) return fail('Administrator access required.', 403);
+        const rows = await all('SELECT * FROM plan_versions ORDER BY version');
+        const entries = rows.length
+          ? []
+          : [
+              {
+                version: 1,
+                actor: 'System',
+                reason: 'Original training layout',
+                at: 0,
+                plan: logic.original,
+                digest: '',
+                previous: '',
+                trees: logic.modes,
+              },
+            ];
+        let valid = true,
+          prev = '';
+        for (const r of rows) {
+          valid =
+            valid &&
+            r.version === entries.length + 1 &&
+            prev === r.previous &&
+            r.digest === (await signature(r.version, r.at, r.actor, r.reason, r.plan, r.trees, prev));
+          prev = r.digest;
+          entries.push({
+            version: r.version,
+            at: r.at,
+            actor: r.actor,
+            reason: r.reason,
+            plan: JSON.parse(r.plan),
+            digest: prev,
+            previous: r.previous,
+            trees: JSON.parse(r.trees),
+          });
+        }
+        return reply({ entries, valid });
+      }
       const members = admin
         ? await all(
             'SELECT email,name,role,enabled,expiry,uid IS NOT NULL AS joined FROM members ORDER BY invited DESC LIMIT 200',
@@ -46,14 +122,20 @@ export async function team(request, env, ctx, messages, logic) {
         : [];
       const routes = admin ? await all('SELECT * FROM routes') : [];
       const log = admin ? await all('SELECT * FROM delivery ORDER BY created DESC,rowid DESC LIMIT 100') : [];
-      const cases = await all('SELECT * FROM cases ORDER BY closed,id DESC LIMIT 50');
+      const cases = await all('SELECT * FROM cases ORDER BY closed,id DESC LIMIT 306');
+      const samples = await all(
+        'SELECT slot,sample FROM (SELECT slot,sample,row_number() over(partition by slot order by at desc,rowid desc) AS rank FROM readings) WHERE rank<=24 ORDER BY rank DESC',
+      );
+      const { plan } = await current();
       return reply({
         me,
         role,
+        plan,
+        samples: samples.map((x) => ({ slot: x.slot, point: JSON.parse(x.sample) })),
         members,
         routes,
         log,
-        cases: cases.map((row) => ({ ...row, state: JSON.parse(row.state) })),
+        cases: cases.map((row) => ({ ...row, state: restore(row) })),
       });
     }
     if (
@@ -62,9 +144,9 @@ export async function team(request, env, ctx, messages, logic) {
       request.headers.get('content-type') !== 'application/json'
     )
       return fail('Invalid request origin.', 403);
-    if (Number(request.headers.get('content-length')) > 20000) return fail('Form too large.', 413);
+    if (Number(request.headers.get('content-length')) > 350000) return fail('Form too large.', 413);
     const raw = await request.text();
-    if (raw.length > 20000) return fail('Form too large.', 413);
+    if (raw.length > 350000) return fail('Form too large.', 413);
     const v = JSON.parse(raw),
       { op, slot, id, revision, requestId } = v;
     if (op === 'accept') {
@@ -82,7 +164,11 @@ export async function team(request, env, ctx, messages, logic) {
     }
     if (!role || (!admin && op !== 'advance')) return fail('Administrator access required.', 403);
     const email = field(v, 'email').toLowerCase();
-    const validSlot = Number.isInteger(slot) && slot >= 0 && slot < messages.length;
+    const { plan, digest: parent } = await current(['configure', 'spike', 'measure'].includes(op));
+    const validSlot =
+      Number.isInteger(slot) && slot >= 0 && slot < plan.points.length && !plan.points[slot].archived;
+    if (['spike', 'measure', 'route'].includes(op) && (v.version ?? 1) !== plan.version)
+      return fail('Configuration changed. Refresh your view.', 409);
     if (!/^[a-f0-9-]{36}$/.test(requestId)) return fail('Missing request ID.');
     const claim = await run(
       'INSERT OR IGNORE INTO delivery_claims(visitor,request_id,created) VALUES(?,?,?)',
@@ -91,6 +177,46 @@ export async function team(request, env, ctx, messages, logic) {
       Date.now(),
     );
     if (!claim) return fail('Request already handled. Refresh to check its status.', 409);
+    if (op === 'configure') {
+      const reason = field(v, 'reason');
+      if (reason.length < 5 || reason.length > 500) return fail('Provide a reason of 5 to 500 characters.');
+      if (v.plan?.version !== plan.version) return fail('Configuration changed. Refresh and reload.', 409);
+      try {
+        logic.validate(v.plan, plan);
+      } catch (e) {
+        return fail(e.message);
+      }
+      const canonical = (x) =>
+        JSON.stringify(x, (_, value) =>
+          value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+            : value,
+        );
+      if (canonical(v.plan) === canonical(plan)) return fail('No configuration changes.');
+      const changed = plan.points.flatMap((_, i) =>
+        canonical(logic.traceAt(plan, i)) === canonical(logic.traceAt(v.plan, i)) ? [] : [i],
+      );
+      const version = plan.version + 1,
+        body = JSON.stringify({ ...v.plan, version }),
+        trees = JSON.stringify(logic.modes);
+      const stamp = await signature(version, time, me, reason, body, trees, parent);
+      const count = await run(
+        'INSERT INTO plan_versions SELECT ?,?,?,?,?,?,?,? WHERE coalesce((SELECT max(version) FROM plan_versions),1)=? AND NOT EXISTS(SELECT 1 FROM cases WHERE closed=0 AND slot IN (SELECT value FROM json_each(?)))',
+        version,
+        time,
+        me,
+        reason,
+        body,
+        trees,
+        parent,
+        stamp,
+        plan.version,
+        JSON.stringify(changed),
+      );
+      if (!count)
+        return fail('Resolve affected open cases or reload the latest version before publishing.', 409);
+      return reply({ message: 'Published revision ' + version, version });
+    }
     if (op === 'disable' || op === 'enable') {
       const n = await run(
         "UPDATE members SET enabled=?,token=NULL,expiry=NULL WHERE email=? AND (role='operator' OR ?=1) AND email!=?",
@@ -110,28 +236,69 @@ export async function team(request, env, ctx, messages, logic) {
       await run('INSERT OR REPLACE INTO routes VALUES(?,?,?)', slot, v.owner, v.manager);
       return reply({ message: 'Routing saved for this line and parameter.' });
     }
-    if (op === 'spike') {
+    if (op === 'spike' || op === 'measure') {
       if (!validSlot) return fail('Unknown check.');
-      const d = logic.initial(slot);
-      logic.windowReading(d, false);
-      logic.windowReading(d, true);
+      const d = logic.initial(slot, plan);
+      const spec = plan.points[slot];
+      let batch;
+      if (op === 'measure') {
+        if (
+          spec.low === null ||
+          spec.high === null ||
+          !Array.isArray(v.values) ||
+          !v.values.length ||
+          v.values.length > 10000 ||
+          v.values.some((x) => !Number.isFinite(x) || Math.abs(x) > 1e12)
+        )
+          return fail('Choose a configured tolerance and 1 to 10,000 finite readings.');
+        batch = { n: v.values.length, r: v.values.filter((x) => x < spec.low || x > spec.high).length };
+      }
+      logic.windowReading(d, true, batch);
+      const sample = d.plant.stations[0].samples.at(-1);
       const c = d.plant.cases[0];
-      c.transport = 'Shared training';
-      c.events[0].label = 'Simulated 4% spike detected';
-      const row = await q(
-        'INSERT OR IGNORE INTO cases(slot,state) VALUES(?,?) RETURNING id',
+      if (c) {
+        c.transport = 'Shared training';
+        c.events[0].label = sample.status + ' · ' + sample.r + ' of ' + sample.n + ' rejected';
+        c.events[0].actor = me;
+      }
+      const n = await run(
+        'INSERT INTO readings SELECT ?,?,?,?,?,?,?,? WHERE coalesce((SELECT max(version) FROM plan_versions),1)=? AND NOT EXISTS(SELECT 1 FROM cases WHERE slot=? AND closed=0)',
+        sample.record,
         slot,
-        JSON.stringify(c),
-      ).first();
-      return row
-        ? reply({ message: 'Incident recorded. Review the contact before sending.', id: row.id })
-        : fail('A case is already open at this checkpoint.', 409);
+        plan.version,
+        time,
+        me,
+        JSON.stringify(sample),
+        batch ? JSON.stringify(v.values) : null,
+        c ? JSON.stringify(c) : null,
+        plan.version,
+        slot,
+      );
+      if (!n)
+        return fail('An incident is already open here or the configuration changed. Refresh first.', 409);
+      const incident = c
+        ? await q(
+            "SELECT id FROM cases WHERE slot=? AND json_extract(state,'$.signals[0].record')=?",
+            slot,
+            sample.record,
+          ).first()
+        : null;
+      return reply({
+        message:
+          sample.r +
+          ' of ' +
+          sample.n +
+          ' rejected · ' +
+          sample.status +
+          (c ? ' · Review the contact before sending.' : ' · No alert triggered.'),
+        id: incident?.id,
+      });
     }
     if (op === 'advance') {
       const row = await q('SELECT * FROM cases WHERE id=? AND revision=? AND closed=0', id, revision).first();
       if (!row) return fail('This case changed. Refresh before continuing.', 409);
-      const d = logic.initial(row.slot),
-        c = JSON.parse(row.state);
+      const d = logic.initial(row.slot, plan),
+        c = restore(row);
       if (c.stage === 5 && !admin) return fail('Quality review requires an administrator.', 403);
       d.plant.cases = [c];
       const f = v.fields;
@@ -147,6 +314,7 @@ export async function team(request, env, ctx, messages, logic) {
         return fail('Review the current step and complete all required fields.');
       }
       c.events.at(-1).label += ' · ' + role;
+      c.events.at(-1).actor = me;
       const n = await run(
         'UPDATE cases SET state=?,revision=revision+1,closed=? WHERE id=? AND revision=?',
         JSON.stringify(c),
@@ -178,7 +346,7 @@ export async function team(request, env, ctx, messages, logic) {
     if (op === 'notify') {
       const row = await q('SELECT * FROM cases WHERE id=? AND revision=?', id, revision).first();
       if (!row) return fail('Refresh this incident before sending.', 409);
-      const c = JSON.parse(row.state);
+      const c = restore(row);
       kind = v.kind;
       if (
         !['Alert', 'Escalation', 'Closure'].includes(kind) ||
@@ -193,13 +361,16 @@ export async function team(request, env, ctx, messages, logic) {
       recipient = kind === 'Escalation' ? route?.manager : route?.owner;
       if (!recipient || recipient !== email || !(await active(recipient)))
         return fail('Verify this route and the active recipient before sending.', 409);
-      const msg = messages[row.slot][kind];
+      const d = logic.initial(row.slot, plan);
+      d.plant.cases = [c];
+      d.plant.stations[0].trace = c.signals[0].trace;
+      const msg = logic.message(d, kind);
       incident = id;
       subject = msg.subject + ' / INC-' + id;
       body = [
         'IQMRS team exercise',
         subject,
-        'Simulated rejection rate 4.00% (16 of 400). Critical limit 2.00%.',
+        c.signals[0].r + ' of ' + c.signals[0].n + ' rejected. ' + logic.describe(c.signals[0].trace),
         kind === 'Closure'
           ? 'Quality review complete.'
           : kind === 'Escalation'
@@ -282,11 +453,12 @@ export async function team(request, env, ctx, messages, logic) {
     } catch {}
     await run('UPDATE delivery SET status=?,receipt=? WHERE request_id=?', status, receipt, requestId);
     if (receipt && kind === 'Escalation') {
-      const row = await q('SELECT state FROM cases WHERE id=? AND revision=?', id, revision).first();
+      const row = await q('SELECT * FROM cases WHERE id=? AND revision=?', id, revision).first();
       if (row) {
-        const c = JSON.parse(row.state);
+        const c = restore(row);
         c.escalated = true;
         logic.note(c, 'Manager email accepted by Gmail');
+        c.events.at(-1).actor = me;
         await run(
           'UPDATE cases SET state=?, revision=revision+1 WHERE id=? AND revision=?',
           JSON.stringify(c),

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Configuration } from './Configuration';
+import { request } from './domain';
+import { useEffect, useState } from 'react';
 import { Send, ShieldCheck, ChevronRight, Check, Mail, ExternalLink } from 'lucide-react';
 import { type Command, type Data, inc, line, time } from './domain';
 import { Heading, Status, Modal, MailView } from './ui';
@@ -21,7 +23,7 @@ export function Admin({
     [q, search] = useState('');
   const { stations, jobs, revision, audit } = data.plant;
   const station = stations[index],
-    mode = data.modes[station.mode];
+    mode = { ...data.modes[station.mode], name: station.trace.point.name };
   const [rule, change] = useState(station.rule),
     [version, stamp] = useState(revision);
   const dirty = JSON.stringify(rule) !== JSON.stringify(station.rule);
@@ -32,6 +34,9 @@ export function Admin({
     change(stations[i].rule);
     stamp(revision);
   }
+  useEffect(() => {
+    if (station.trace.point.archived) select(stations.findIndex((t) => !t.trace.point.archived));
+  }, [station.trace.point.archived]);
   const perform = async (op: string) => {
     if (
       rule.enabled &&
@@ -64,7 +69,7 @@ export function Admin({
         sub="Assign contacts by line and failure mode. Track every notification."
         actions={
           <div className="switch">
-            {['Routing', 'Gmail & demo', 'People', 'Delivery log', 'Changes'].map((t) => (
+            {['Routing', 'Line setup', 'Gmail & demo', 'People', 'Delivery log', 'Changes'].map((t) => (
               <button key={t} aria-pressed={t === tab} onClick={() => set(t)}>
                 {t}
               </button>
@@ -72,7 +77,17 @@ export function Admin({
           </div>
         }
       />
-      {tab === 'People' ? (
+      {tab === 'Line setup' ? (
+        <Configuration
+          installed
+          plan={data.plant.plan}
+          modes={data.modes}
+          audit={() => request('revisions')}
+          publish={async (plan, reason) => {
+            await command({ op: 'configure', plan, reason });
+          }}
+        />
+      ) : tab === 'People' ? (
         <Accounts data={data} />
       ) : tab === 'Gmail & demo' ? (
         <div className="work">
@@ -112,15 +127,17 @@ export function Admin({
       ) : tab === 'Routing' ? (
         <div className="admin">
           <aside className="directory">
-            {stations.map((s, i) => (
-              <button key={i} onClick={() => select(i)} aria-pressed={i === index}>
-                <code>{s.id}</code>
-                <span>
-                  {line(s.line)} · OP{s.op} · {data.modes[s.mode].name}
-                </span>
-                {s.rule.enabled ? <Mail /> : <ChevronRight />}
-              </button>
-            ))}
+            {stations.map((s, i) =>
+              s.trace.point.archived ? null : (
+                <button key={i} onClick={() => select(i)} aria-pressed={i === index}>
+                  <code>{s.id}</code>
+                  <span>
+                    {s.trace.lineName} · OP{s.op} · {s.trace.point.name}
+                  </span>
+                  {s.rule.enabled ? <Mail /> : <ChevronRight />}
+                </button>
+              ),
+            )}
           </aside>
           <div className="paper">
             <div className="between">
@@ -128,7 +145,7 @@ export function Admin({
               <code>{station.id}</code>
             </div>
             <p>
-              {line(station.line)} · OP{station.op} · {mode.name} · Applies to new incidents
+              {station.trace.lineName} · OP{station.op} · {mode.name} · Applies to new incidents
             </p>
             <form
               onSubmit={(e) => {

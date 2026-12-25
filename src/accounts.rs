@@ -561,7 +561,16 @@ pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Valu
             let station = v["station"]
                 .as_u64()
                 .filter(|s| {
-                    (*s as usize) < crate::model::LAYOUT["points"].as_array().unwrap().len()
+                    app.update(|p| {
+                        Ok((
+                            p.plan
+                                .points
+                                .get(*s as usize)
+                                .is_some_and(|pt| !pt.archived),
+                            false,
+                        ))
+                    })
+                    .unwrap_or(false)
                 })
                 .ok_or(invalid("Invalid checkpoint."))?;
             let channel = input(&v, "channel")?;

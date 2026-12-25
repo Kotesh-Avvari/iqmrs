@@ -1,3 +1,4 @@
+import { frozen, modeFor } from './plan';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -102,7 +103,9 @@ export function Tree({
     window.speechSynthesis.cancel();
     if (playing) return play(false);
     const voice = new SpeechSynthesisUtterance(
-      [mode.question, mode.instruction, ...mode.paths.flatMap((p) => [p[0], p[2], p[3]])].join('. '),
+      [mode.context, mode.question, mode.instruction, ...mode.paths.flatMap((p) => [p[0], p[2], p[3]])].join(
+        '. ',
+      ),
     );
     voice.onend = () => play(false);
     voice.onerror = () => {
@@ -114,6 +117,7 @@ export function Tree({
   }
   return (
     <section className="tree">
+      {mode.context && <p className="note">{mode.context}</p>}
       <div className="between">
         <div className="switch">
           <button type="button" aria-pressed={visual} onClick={() => set(true)}>
@@ -285,8 +289,15 @@ export function CaseList({
       library ? c.stage === 6 : filter === 'All' || (filter === 'Closed' ? c.stage === 6 : c.stage < 6),
     )
     .filter((c) => {
-      const s = data.plant.stations[c.station];
-      return [s.id, line(s.line), inc(c.id), kb(c.id), data.modes[s.mode].defect, JSON.stringify(c.work)]
+      const s = frozen(data.plant.stations[c.station], c);
+      return [
+        s.id,
+        s.trace.lineName,
+        inc(c.id),
+        kb(c.id),
+        modeFor(s, data.modes, c).defect,
+        JSON.stringify(c.work),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase());
@@ -325,14 +336,14 @@ export function CaseList({
         )}
       </div>
       {rows.map((c) => {
-        const s = data.plant.stations[c.station];
+        const s = frozen(data.plant.stations[c.station], c);
         return (
           <button className="entry" key={c.id} onClick={() => open(c.id)}>
             <code>{library ? kb(c.id) : inc(c.id)}</code>
             <span>
-              <b>{library ? c.work.cause : data.modes[s.mode].defect}</b>
+              <b>{library ? c.work.cause : modeFor(s, data.modes, c).defect}</b>
               <small>
-                {line(s.line)} · OP{s.op} · {s.id} · {time(c.events[0].at)}
+                {s.trace.lineName} · OP{s.op} · {s.id} · {time(c.events[0].at)}
               </small>
             </span>
             <span>{library ? c.work.lesson : stages[c.stage]}</span>

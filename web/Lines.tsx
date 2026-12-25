@@ -1,19 +1,21 @@
+import { order, original, limits } from './plan';
 import { useState, useEffect, useRef } from 'react';
 import { Maximize2, Minimize2, ChevronRight, TriangleAlert, CircleCheck } from 'lucide-react';
 import { type Station, type Data, layout, last, time, pct, rate, line } from './domain';
 import './lines.css';
 
 const palette = ['#1269bd', '#8451c7', '#bb6900', '#008374', '#c43d82', '#3651ae'];
+const shade = (s: Station) =>
+  s.id.startsWith('P-')
+    ? 'hsl(' + Array.from(s.id).reduce((a, x) => (a * 31 + x.charCodeAt(0)) % 360, 0) + ' 64% 37%)'
+    : palette[s.mode];
 const marks = ['●', '◆', '▲', '✱', '+', '◉'];
 const symbol = (s: Station) => (
-  <span className="tracekey" style={{ color: palette[s.mode] }} aria-hidden>
+  <span className="tracekey" style={{ color: shade(s) }} aria-hidden>
     {marks[s.mode]}
   </span>
 );
-export const ordered = layout.points
-  .map((s, i) => ({ ...s, i }))
-  .sort((a, b) => a.line - b.line || a.op - b.op);
-
+export const ordered = order(original);
 type Props = { data: Data; selected: number; select?: (i: number) => void; open?: (id: number) => void };
 export function Lines(props: Props) {
   const [range, change] = useState(24),
@@ -26,6 +28,11 @@ export function Lines(props: Props) {
       expand((prev) => (prev ? current : 0));
     }
   }, [current]);
+  const layout = props.data.plant.plan;
+  useEffect(() => {
+    if (focus && layout.lines[focus - 1]?.archived) expand(0);
+  }, [focus, layout]);
+  const thresholds = Array.from(new Set(layout.points.filter((p) => !p.archived).map((p) => p.critical)));
   const count = props.data.plant.cases.filter((c) => c.stage < 6).length;
   return (
     <div className="dashboard board">
@@ -33,7 +40,8 @@ export function Lines(props: Props) {
         <div className="row">
           <h2>Rejection trends</h2>
           <small>
-            Local time · <span className="dash" /> 2% critical limit
+            Local time · <span className="dash" />{' '}
+            {thresholds.length === 1 ? thresholds[0] + '% critical limit' : 'Critical limits by parameter'}
           </small>
           {count > 0 && <b className="red">{count} open</b>}
         </div>
@@ -54,7 +62,7 @@ export function Lines(props: Props) {
       </div>
       <div className={'linegrid ' + (focus ? 'solo' : '')}>
         {layout.lines.map((l, i) =>
-          !focus || focus === i + 1 ? (
+          !l.archived && (!focus || focus === i + 1) ? (
             <Panel
               key={l.name}
               {...props}
@@ -81,16 +89,27 @@ function Panel({
 }: Props & { number: number; range: number; focus: boolean; toggle: () => void }) {
   const [hover, set] = useState<number>(),
     [pin, mark] = useState<string>();
-  const { stations, cases } = data.plant;
-  const points = stations.filter((s) => s.line === number).sort((a, b) => a.op - b.op);
+  const { stations, cases, plan: layout } = data.plant;
+  const line = (n: number) => layout.lines[n - 1].name;
+  const shape = layout.lines[number - 1].shape;
+  const straight = shape !== 'U';
+
+  const points = stations
+    .filter((s) => s.line === number && !s.trace.point.archived)
+    .sort((a, b) => a.trace.point.rank - b.trace.point.rank);
   const active = (s: Station) => cases.find((c) => c.station === stations.indexOf(s) && c.stage < 6);
   const alerts = points.filter(active);
   const count = layout.lines[number - 1].count,
-    cols = Math.ceil(count / 2);
+    cols = straight ? count : Math.ceil(count / 2);
   const series = points.map((s) => ({ s, values: s.samples.slice(-range) }));
-  const end = Math.max(...points.map((s) => last(s).at));
-  const start = Math.min(end - 1, ...series.map((a) => a.values[0].at));
-  const maxRate = Math.max(...stations.flatMap((a) => a.samples.slice(-range).map(rate)));
+  const end = Math.max(...points.map((s) => last(s).at)) || data.now;
+  const start = Math.min(end - 1, ...series.map((a) => a.values[0]?.at ?? end));
+  const levels = [...new Set(points.map((s) => s.trace.point.critical))];
+  const maxRate = Math.max(
+    ...stations
+      .filter((s) => !s.trace.point.archived)
+      .flatMap((a) => [a.trace.point.critical, ...a.samples.slice(-range).map(rate)]),
+  );
   const top = maxRate < 2.5 ? 2.5 : Math.ceil(maxRate / 5) * 5;
   const ticks = 5;
   const w = focus && window.innerWidth > 700 ? 920 : 560,
@@ -102,7 +121,9 @@ function Panel({
   const y = (v: number) => B - ((B - T) * v) / top;
   const stamps = Array.from(new Set(series.flatMap((a) => a.values.map((p) => p.at)))).sort((a, b) => a - b);
   const stamp =
-    hover == null ? undefined : stamps.reduce((a, b) => (Math.abs(a - hover) < Math.abs(b - hover) ? a : b));
+    hover == null || !stamps.length
+      ? undefined
+      : stamps.reduce((a, b) => (Math.abs(a - hover) < Math.abs(b - hover) ? a : b));
   const long = new Date(start * 1000).toDateString() !== new Date(end * 1000).toDateString();
   const format = (at: number) =>
     long
@@ -118,7 +139,12 @@ function Panel({
     if (select && stations[selected] !== s) select(stations.indexOf(s));
   };
   const isSelected = (s: Station) => stations[selected] === s;
-  const track = (s: Station) => 'OP' + s.op + ' · ' + data.modes[s.mode].name;
+  const track = (s: Station) =>
+    'OP' +
+    s.op +
+    ' · ' +
+    (s.trace.point.checkpoint === 'OP' + s.op ? '' : s.trace.point.checkpoint + ' · ') +
+    s.trace.point.name;
   return (
     <section className={'linepane ' + (alerts.length ? 'issue' : '')} aria-label={line(number) + ' line'}>
       <div className="between linehead">
@@ -200,7 +226,11 @@ function Panel({
               </text>
             );
           })}
-          <path d={`M${L} ${y(2)}H${R}`} stroke="#d47259" strokeDasharray="5 4" strokeWidth="1.4" />
+          {levels.map((v) => (
+            <path key={v} d={`M${L} ${y(v)}H${R}`} stroke="#d47259" strokeDasharray="5 4" strokeWidth="1.4">
+              <title>{v}% critical</title>
+            </path>
+          ))}
           {series.map(({ s, values }) => (
             <g
               key={s.id}
@@ -212,18 +242,27 @@ function Panel({
             >
               <path
                 fill="none"
-                stroke={palette[s.mode]}
+                stroke={shade(s)}
                 strokeWidth={pin === s.id || isSelected(s) ? 2.7 : 1.8}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 d={values
                   .map(
-                    (p, i) => (!i || p.at - values[i - 1].at > 900 ? 'M' : 'L') + x(p.at) + ',' + y(rate(p)),
+                    (p, i) =>
+                      (!i ||
+                      p.trace?.version !== values[i - 1].trace?.version ||
+                      p.at - values[i - 1].at > 900
+                        ? 'M'
+                        : 'L') +
+                      x(p.at) +
+                      ',' +
+                      y(rate(p)),
                   )
                   .join(' ')}
               />
               {values.map((p, i) =>
                 i === values.length - 1 ||
+                values[i + 1]?.trace?.version !== p.trace?.version ||
                 values[i + 1]?.at - p.at > 900 ||
                 p.at - values[i - 1]?.at > 900 ||
                 p.status !== 'Normal' ||
@@ -233,7 +272,7 @@ function Panel({
                     cx={x(p.at)}
                     cy={y(rate(p))}
                     r={p.status === 'Normal' ? 3.6 : 6}
-                    fill={p.status === 'Normal' ? palette[s.mode] : '#cf3727'}
+                    fill={p.status === 'Normal' ? shade(s) : '#cf3727'}
                     stroke="#fff"
                     strokeWidth="1.6"
                   />
@@ -252,7 +291,9 @@ function Panel({
               const p = values.findLast((p) => p.at === stamp);
               return p ? (
                 <div key={s.id}>
-                  {track(s)} · {p.r}/{p.n} · {pct(rate(p))}
+                  {p.trace ? 'OP' + p.trace.point.op + ' · ' + p.trace.point.name : track(s)} · {p.r}/{p.n} ·{' '}
+                  {pct(rate(p))} · v{p.trace?.version || 1} · limit{' '}
+                  {p.trace?.point.critical ?? s.trace.point.critical}%
                 </div>
               ) : null;
             })}
@@ -264,66 +305,100 @@ function Panel({
           <button
             key={s.id}
             className={isSelected(s) ? 'chosen' : ''}
-            title={track(s) + ' · ' + time(last(s).at) + ' · ' + last(s).source}
+            title={
+              track(s) +
+              ' · ' +
+              s.trace.point.checkpoint +
+              ' · ' +
+              limits(s.trace.point) +
+              ' · ' +
+              (s.samples.length ? time(last(s).at) : '') +
+              ' · ' +
+              last(s).source
+            }
             onClick={() => choose(s)}
             aria-pressed={pin === s.id && isSelected(s)}
             aria-label={line(number) + ' ' + track(s) + ' ' + pct(rate(last(s)))}
           >
             {symbol(s)}
-            {data.modes[s.mode].name}
-            <b>{pct(rate(last(s)))}</b>
+            <span>
+              {s.trace.point.name}
+              {(s.id.startsWith('P-') ||
+                points.filter((p) => p.trace.point.name === s.trace.point.name).length > 1) && (
+                <small>
+                  OP{s.op} · {s.trace.point.checkpoint}
+                </small>
+              )}
+            </span>
+            <b>
+              {pct(rate(last(s)))}
+              {levels.length > 1 && <small>≥ {s.trace.point.critical}%</small>}
+            </b>
           </button>
         ))}
       </div>
-      <div className="route" style={{ gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` }}>
-        <i
-          className="turn"
-          style={count % 2 ? { clipPath: 'polygon(0 0,100% 0,100% 100%,17% 100%,17% 50%,0 50%)' } : undefined}
-        />
-        {Array.from({ length: count }, (_, i) => {
-          const here = points.filter((s) => s.op === i + 1);
-          const s = here.find(active) || here[0],
-            alert = here.some(active);
-          const pos = 2 * cols - i;
-          const style = { gridRow: i < cols ? 1 : 2, gridColumn: i < cols ? i + 1 : pos };
-          const content = (
-            <>
-              OP{i + 1}
-              {here.map((t) => (
-                <span key={t.id}>{symbol(t)}</span>
-              ))}
-              {alert && <strong>!</strong>}
-            </>
-          );
-          return s ? (
-            <button
-              type="button"
-              key={i}
-              style={style}
-              className={(here.some(isSelected) ? 'target ' : '') + (alert ? 'fault' : '')}
-              title={here.map(track).join(' / ')}
-              aria-label={
-                line(number) +
-                ' OP' +
-                (i + 1) +
-                ' ' +
-                here.map((t) => data.modes[t.mode].name).join(' and ') +
-                (alert ? ' alert' : '')
-              }
-              onClick={() => {
-                const c = active(s);
-                if (c && open) open(c.id);
-                else choose(here[(here.findIndex(isSelected) + 1) % here.length]);
-              }}
-            >
-              {content}
-            </button>
-          ) : (
-            <span key={i} style={style}>
-              {content}
-            </span>
-          );
-        })}
+      <div className="trackScroll">
+        <div
+          className={'route ' + (straight ? 'straight' : '')}
+          style={{
+            minWidth: cols > 6 ? cols * 69 : undefined,
+            gridTemplateColumns: `repeat(${cols},minmax(0,1fr))`,
+          }}
+        >
+          <i
+            className="turn"
+            style={
+              count % 2 ? { clipPath: 'polygon(0 0,100% 0,100% 100%,17% 100%,17% 50%,0 50%)' } : undefined
+            }
+          />
+          {Array.from({ length: count }, (_, i) => {
+            const here = points.filter((s) => s.op === i + 1);
+            const s = here.find(active) || here[0],
+              alert = here.some(active);
+            const pos = 2 * cols - i;
+            const style = {
+              gridRow: i < cols ? 1 : 2,
+              gridColumn: shape === 'Reverse' ? count - i : i < cols ? i + 1 : pos,
+            };
+            const content = (
+              <>
+                OP{i + 1}
+                {here.map((t) => (
+                  <span key={t.id}>{symbol(t)}</span>
+                ))}
+                {alert && <strong>!</strong>}
+              </>
+            );
+            return s ? (
+              <button
+                type="button"
+                key={i}
+                style={style}
+                className={(here.some(isSelected) ? 'target ' : '') + (alert ? 'fault' : '')}
+                title={here.map(track).join(' / ')}
+                aria-label={
+                  line(number) +
+                  ' OP' +
+                  (i + 1) +
+                  ' ' +
+                  here.map((t) => t.trace.point.name).join(' and ') +
+                  (alert ? ' alert' : '')
+                }
+                onClick={() => {
+                  const c = active(s);
+                  if (c && open) open(c.id);
+                  else choose(here[(here.findIndex(isSelected) + 1) % here.length]);
+                }}
+              >
+                {content}
+              </button>
+            ) : (
+              <span key={i} style={style}>
+                {content}
+              </span>
+            );
+          })}
+        </div>
       </div>
       {alerts.map((s) => {
         const c = active(s)!;

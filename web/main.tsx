@@ -1,3 +1,4 @@
+import { Compliance } from './Configuration';
 import { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -113,7 +114,7 @@ function App() {
       </div>
     );
   if (!data) return <Login refresh={refresh} />;
-  if (page === 'Demo' && data.admin) return <Demo close={() => go('Admin')} />;
+  if (page === 'Demo' && data.admin) return <Demo plan={data.plant.plan} close={() => go('Admin')} />;
   const open = (n: number) => {
       set(n);
       go('Incident');
@@ -180,7 +181,18 @@ function App() {
       <main className="wrap">
         {error && <div className="danger">{error}</div>}
         {page === 'Overview' ? (
-          <Overview data={data} command={act} open={open} mail={show} index={index} setIndex={setIndex} />
+          <Overview
+            data={data}
+            command={act}
+            open={open}
+            mail={show}
+            index={
+              data.plant.stations[index].trace.point.archived
+                ? data.plant.stations.findIndex((s) => !s.trace.point.archived)
+                : index
+            }
+            setIndex={setIndex}
+          />
         ) : page === 'Incident' && c ? (
           <Investigation key={focus + '-' + c.stage} c={c} data={data} command={act} mail={show} go={go} />
         ) : page === 'Admin' && data.admin ? (
@@ -188,7 +200,7 @@ function App() {
         ) : (
           <CaseList data={data} open={open} library={page === 'Knowledge base'} />
         )}
-        <footer>IQMRS 2.2 · Training data only · No machine control or material release</footer>
+        <Compliance />
       </main>
       {modal !== undefined && (
         <Modal

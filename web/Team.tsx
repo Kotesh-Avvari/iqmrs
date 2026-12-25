@@ -1,9 +1,11 @@
+import { type Plan, original, order, identity, traceAt } from './plan';
+import { Configuration, Compliance, Measurements } from './Configuration';
 import { useEffect, useState, useRef } from 'react';
 import { RefreshCw, Mail, UserPlus, ArrowRight, Play } from 'lucide-react';
 import { type Case, inc, line, stages } from './domain';
 import { initial, now, modes } from './rehearsal';
 import { siteGmail } from './gmail';
-import { Lines, ordered } from './Lines';
+import { Lines } from './Lines';
 import { Investigation } from './Investigation';
 import { Modal } from './ui';
 type Member = {
@@ -25,6 +27,8 @@ type Entry = {
   incident?: number;
 };
 type TeamData = {
+  plan: Plan;
+  samples: { slot: number; point: import('./domain').Point }[];
   me: string;
   role: string;
   members: Member[];
@@ -34,12 +38,9 @@ type TeamData = {
 };
 const inviteKey = 'iqmrs-pending';
 const signin = '/signin-with-chatgpt?return_to=/%3Fteam%3D1';
-function slotName(slot: number) {
-  const p = ordered.find((s) => s.i === slot)!;
-  return line(p.line) + ' · OP' + p.op + ' · ' + modes[p.mode].name;
-}
 export function Team() {
   const [seed] = useState(now);
+  const [measure, showMeasure] = useState(false);
   const [user, set] = useState<TeamData>(),
     [page, tab] = useState('Cases'),
     [busy, wait] = useState(false),
@@ -59,6 +60,7 @@ export function Team() {
   async function refresh() {
     const res = await fetch('/api/team', { cache: 'no-store' });
     if (res.status === 401) {
+      pick(14);
       need(true);
       set(undefined);
       return;
@@ -69,6 +71,9 @@ export function Team() {
       open(0);
       view(false);
     }
+    if (!value.plan) pick(14);
+    if (value.plan && (!value.plan.points[slot] || value.plan.points[slot].archived))
+      pick(order(value.plan)[0].i);
     set(value);
     need(false);
   }
@@ -102,7 +107,13 @@ export function Team() {
       const r = await fetch('/api/team', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, op, sender, requestId: crypto.randomUUID() }),
+        body: JSON.stringify({
+          ...values,
+          op,
+          version: user?.plan?.version,
+          sender,
+          requestId: crypto.randomUUID(),
+        }),
         signal: AbortSignal.timeout(95000),
       });
       const result = await r.json();
@@ -126,6 +137,9 @@ export function Team() {
     view(false);
     window.scrollTo(0, 0);
   }
+  const plan = user?.plan || original;
+  const ordered = order(plan);
+  const slotName = (i: number) => identity(traceAt(plan, i));
   const admin = user?.role === 'owner' || user?.role === 'admin';
   const root = user?.role === 'owner';
   const member = user && user.role !== 'visitor';
@@ -139,19 +153,30 @@ export function Team() {
       ]
     : [];
   const chosen = user?.cases?.find((c) => c.id === id);
-  const data = initial(chosen?.slot ?? slot);
+  const data = initial(chosen?.slot ?? slot, plan);
   for (const s of data.plant.stations) for (const a of s.samples) a.at += seed - data.now;
   data.admin = admin;
   if (user) data.user = { email: user.me, role: user.role };
   data.now = clock;
+  for (const sample of user?.samples || []) {
+    const s = data.plant.stations.find((t) => t.id === plan.points[sample.slot].id)!;
+    if (s.samples.at(-1)?.source === 'Example history') {
+      const diff = Math.min(0, sample.point.at - s.samples.at(-1)!.at - 300);
+      for (const x of s.samples) x.at += diff;
+    }
+    s.samples.push(sample.point);
+  }
   for (const row of user?.cases || []) {
-    const p = ordered.find((a) => a.i === row.slot)!;
-    const station = data.plant.stations.findIndex((s) => s.mode === p.mode && s.line === p.line);
+    const p = plan.points[row.slot];
+    const station = data.plant.stations.findIndex((s) => s.id === p.id);
     const record = { ...row.state, station, id: row.id };
     data.plant.cases.push(record);
-    if (record.stage < 6) {
+    if (
+      record.stage < 6 &&
+      !data.plant.stations[station].samples.some((x) => x.record === record.signals[0].record)
+    ) {
       const s = data.plant.stations[station];
-      const delta = record.signals[0].at - s.samples.at(-1)!.at - 300;
+      const delta = record.signals[0].at - (s.samples.at(-1)?.at ?? 0) - 300;
       s.samples = s.samples.map((a) => ({ ...a, at: a.at + delta })).concat(record.signals);
     }
   }
@@ -198,7 +223,7 @@ export function Team() {
             navigate('Routing');
           }}
         >
-          Set recipients for {slotName(chosen.slot)}
+          Set recipients for {c?.signals[0]?.trace ? identity(c.signals[0].trace) : slotName(chosen.slot)}
         </button>
       );
     const options =
@@ -264,11 +289,13 @@ export function Team() {
         </div>
         {member && (
           <div className="switch">
-            {(admin ? ['Cases', 'People', 'Routing', 'Delivery log'] : ['Cases']).map((name) => (
-              <button key={name} aria-pressed={page === name && !chosen} onClick={() => navigate(name)}>
-                {name}
-              </button>
-            ))}
+            {(admin ? ['Cases', 'Line setup', 'People', 'Routing', 'Delivery log'] : ['Cases']).map(
+              (name) => (
+                <button key={name} aria-pressed={page === name && !chosen} onClick={() => navigate(name)}>
+                  {name}
+                </button>
+              ),
+            )}
           </div>
         )}
         {busy && <p role="status">Waiting for confirmation…</p>}
@@ -306,6 +333,27 @@ export function Team() {
               separately.
             </p>
           ))}
+        {admin && page === 'Line setup' && (
+          <Configuration
+            plan={plan}
+            modes={modes}
+            audit={async () => {
+              const r = await fetch('/api/team?history=1', { cache: 'no-store' });
+              if (!r.ok) throw Error('Cannot load revisions.');
+              return r.json();
+            }}
+            publish={async (plan, reason) => {
+              const r = await fetch('/api/team', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ op: 'configure', requestId: crypto.randomUUID(), plan, reason }),
+              });
+              const v = await r.json();
+              if (!r.ok) throw Error(v.message);
+              await refresh();
+            }}
+          />
+        )}
         {admin && page === 'People' && (
           <div className="work">
             <section>
@@ -455,7 +503,7 @@ export function Team() {
             <>
               <div className="responsebar between">
                 <b>
-                  {slotName(chosen.slot)} · {inc(id)}
+                  {c?.signals[0]?.trace ? identity(c.signals[0].trace) : slotName(chosen.slot)} · {inc(id)}
                 </b>
                 {notifications()}
               </div>
@@ -499,6 +547,27 @@ export function Team() {
                 {admin && (
                   <div className="row">
                     {checkpoint}
+                    {plan.points[slot].low != null && (
+                      <button disabled={busy} onClick={() => showMeasure(true)}>
+                        Import measurements
+                      </button>
+                    )}
+                    {measure && (
+                      <Modal close={() => showMeasure(false)} title="Measurement batch">
+                        <b>{slotName(slot)}</b>
+                        <p>
+                          {plan.points[slot].low} to {plan.points[slot].high} {plan.points[slot].unit} · CPU ·
+                          training only
+                        </p>
+                        <Measurements
+                          max={10000}
+                          submit={async (values) => {
+                            await send('measure', { slot, values });
+                            showMeasure(false);
+                          }}
+                        />
+                      </Modal>
+                    )}
                     <button disabled={busy} className="solid" onClick={() => send('spike', { slot })}>
                       <Play />
                       Simulate spike
@@ -509,7 +578,8 @@ export function Team() {
               {user.cases.map((row) => (
                 <button className="member between" key={row.id} onClick={() => open(row.id)}>
                   <b>
-                    {inc(row.id)} · {slotName(row.slot)}
+                    {inc(row.id)} ·{' '}
+                    {row.state.signals[0]?.trace ? identity(row.state.signals[0].trace) : slotName(row.slot)}
                   </b>
                   {stages[row.state.stage]}
                   <ArrowRight />
@@ -520,12 +590,13 @@ export function Team() {
                 selected={0}
                 select={(i) => {
                   const s = data.plant.stations[i];
-                  pick(ordered.find((p) => p.line === s.line && p.mode === s.mode)!.i);
+                  pick(ordered.find((p) => p.id === s.id)!.i);
                 }}
                 open={open}
               />
             </>
           ))}
+        <Compliance />
         <footer>
           Only use synthetic quality data. Team members share cases. The public rehearsal has separate
           records.

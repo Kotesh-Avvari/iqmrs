@@ -1,10 +1,22 @@
-# IQMRS 2.2
+# IQMRS 2.3
 
-IQMRS tracks first-pass rejects across four assembly lines. A Rust service detects abnormal inspection windows, routes the incident to the line owner and failure specialist, and escalates missed acknowledgements. Investigators can read, view or listen to a failure tree. Quality review turns the evidence and corrective action into a searchable lesson.
+IQMRS tracks first-pass rejects across configurable assembly lines. A Rust service detects abnormal inspection windows, routes the incident to the line owner and failure specialist, and escalates missed acknowledgements. Investigators can read, view or listen to a failure tree. Quality review turns the evidence and corrective action into a searchable lesson.
 
 [Management walkthrough](docs/demo.md) · [Gmail setup](#send-with-gmail-or-google-workspace) · [PLC connection manual](docs/plc-setup.md) · [Pilot plan](docs/pilot.md) · [Original offline demo](docs/original-readme.md)
 
-## Four-line dashboard
+## Configure lines without redeploying
+
+Open the [online team console](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site/?team=1) as an owner or administrator and choose **Line setup**. On the installed service, choose **Admin → Line setup**. Add a line, select the layout and station count, assign checkpoints and measurement parameters, then set tolerances, critical rejection rates and a failure tree. Review the changes and enter a reason to publish. Existing cases retain their original evidence.
+
+![The IQMRS line configuration editor](docs/workflow/line-setup.png)
+
+Try the [four-reading demonstration](docs/configuration.md) to see exactly how one out-of-range reading triggers a case. For large measurement batches the installed service attempts CUDA and falls back to the CPU. The shared online service uses CPU processing.
+
+[Configuration and upgrade guide](docs/configuration.md) · [Architecture and schema](docs/architecture.md) · [CUDA setup and checks](docs/cuda.md) · [QMS compliance checklist](docs/qms.md)
+
+**Use synthetic data.** The prototype supports selected ISO 9001:2015 and IATF 16949:2016 controls. Production use requires plant validation, authorization and a records policy. There is no certification or electronic-signature claim. Back up the private `var/` folder before an upgrade.
+
+## Four-line example dashboard
 
 [Open the simulator](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site/) · [Open the online team console](https://iqmrs-assembly-demo.ranegroup-8191.chatgpt.site/?team=1) · [Review the station map](docs/line-monitoring.md) · [Phase 1 guide](docs/phase-1.md)
 
@@ -39,7 +51,7 @@ cargo run --locked
 ```
 
 1. Open [http://127.0.0.1:3100](http://127.0.0.1:3100). Launching the root `index.html` opens the earlier offline demo, which has no login or email server.
-2. On first start the server generates separate random passwords in `var/admin.txt` and `var/operator.txt`. Open the appropriate file locally, select **Administrator** or **Operator**, and paste the password. The operator can investigate cases. Only an administrator can edit routes, export raw emails, retry deliveries and approve lessons.
+2. On first start the server generates separate random passwords in `var/admin.txt` and `var/operator.txt`. Open the appropriate file locally, select **Administrator** or **Operator**, and paste the password. The operator can investigate cases. Only an administrator can publish line changes, export revision history, edit routes, export raw emails, retry deliveries and approve lessons.
 3. Select the checkpoint, then **Start PLC simulator**. After approximately eight seconds, choose **Email**. Wait ten seconds without acknowledging to watch the escalation. Continue with [the walkthrough](docs/demo.md).
 4. **Sign out** ends the browser session. **Ctrl+C** stops the service. The SQLite database survives restarts. The next run groups signals into any open incident for that station. Close it first to demonstrate a new incident.
 
@@ -51,7 +63,7 @@ These steps cover unattended team delivery on the installed server. For self-add
 
 1. Enable Google two-step verification. Create a [Google app password](https://support.google.com/accounts/answer/185833) for IQMRS. Some Workspace policies block app passwords. If the option is unavailable, consult your administrator. The background worker uses authenticated SMTP over TLS on `smtp.gmail.com:465`. The online demo uses an interactive Gmail connection.
 2. Stop the regular server. With Python 3 installed, run `py setup_gmail.py` on Windows or `python3 setup_gmail.py` on Linux/macOS from the application folder. Enter the sender, the exact approved recipient addresses separated by commas and the 16-character app password at the hidden prompt. Never use your normal Google password. The helper writes `var/gmail.json` locally. Keep this folder outside shared, synced or publicly served directories.
-3. Restart the regular server. Sign in as **Administrator**, then select **Admin → Routing**. Pick a checkpoint, for example **LT-01** for SPR4.1 OP11 leakage or **TQ-02** for SPR8 OP6 torque. Each of the 19 combinations has an independent route.
+3. Restart the regular server. Sign in as **Administrator**, then select **Admin → Routing**. Pick a checkpoint, for example **LT-01** for SPR4.1 OP11 leakage or **TQ-02** for SPR8 OP6 torque. Each configured parameter has an independent route. New parameters start with external mail disabled.
 4. Replace the example addresses with approved contacts. Enter the line owner under **To**, specialists under **Cc**, and a distinct escalation manager. Use commas for multiple addresses. Check **Send real notifications with Gmail**, save the route and confirm.
 5. Choose **Send test**. This includes the manager. Check **Delivery log** and the recipient inboxes before running the simulator. **Accepted** means the indicated SMTP server accepted the message. It cannot confirm inbox placement. **Filed** means local storage only. For **Failed** or **Unconfirmed**, check Sent and the receiving mailbox before manually retrying to avoid duplicates.
 6. Start the simulator at that checkpoint and confirm the email warning. The initial alert goes to the owner and specialists with the failure tree attached. The service adds the manager once if nobody acknowledges by the deadline. It sends updates for acknowledgement, a critical upgrade, a failed validation or return to investigation, and closure. The incident keeps its initial recipients for the thread. Route changes apply to new incidents. The service rechecks its approved addresses before each external submission.
@@ -66,7 +78,7 @@ With Gmail configured the critical deadline defaults to **600 seconds**. Warning
 
 - `src/` contains the Axum API, Argon2 login verification, eight-hour HTTP-only sessions, a Tokio clock, SQLite persistence and the Lettre mail worker. Each change stores the current application state and queued messages in one transaction. Interrupted submissions become unconfirmed. The UI polls once per second. Keep the service running for timed escalation.
 - `web/` contains the React and TypeScript client, built with Vite. The failure tree uses `src/catalog.json`. Three English recordings explain the original reference checks. Bending, VS tilt and WS use browser speech synthesis where supported. **Guide** shows written instructions. The **Diagram** branches select hypotheses, which still require evidence.
-- The simulator uses the shared `plc/scenario.json` sequence. It computes changes in cumulative counters, first 2/400 then 16/400. Critical starts at 2%. A lower rate can trigger a warning above the station baseline plus three binomial standard deviations. Rates and trial criteria are illustrative. **Add sample** supports additional counts. **CSV** exports history for filtered checkpoints.
+- The simulator uses the shared `plc/scenario.json` sequence. It computes changes in cumulative counters, first 2/400 then 16/400. The initial critical rate is 2% and can be changed by parameter. A lower rate can trigger a warning above the station baseline plus three binomial standard deviations. Rates and trial criteria are illustrative. **Add sample** supports additional counts. **Import measurements** compares individual values with the configured tolerance. **CSV** exports recent history for filtered checks with the recorded revision, limits, tree and engine.
 - The [read-only OPC UA reader](docs/plc-setup.md) remains separate. Real equipment does not feed or trigger external messages in the rehearsal. No operation controls a PLC, authorizes material release or substitutes for a plant control plan.
 - This is a single-server prototype with named invitations, two bootstrap accounts, one active main simulation at a time and a local database. Use synthetic data. For multi-user deployment, review identity management, site-specific permissions, protected storage, audit retention and recovery procedures. The mailbox, account files, database and Google settings are sensitive. Never publish `var/` or serve the repository root. Use a private OS account and restrict Windows folder permissions. Prefer `IQMRS_ADMIN_PASSWORD` and `IQMRS_OPERATOR_PASSWORD` from your secret manager, at least 14 characters each. Restart after rotation.
 - The regular service listens on loopback. `IQMRS_BIND` changes the address. Require HTTPS and set `IQMRS_SECURE=1` behind an approved TLS proxy. Keep external access disabled until site review.
@@ -84,10 +96,13 @@ python -m playwright install chromium
 python tests/workflow.py
 python tests/recovery.py
 python tests/accounts.py
+python tests/configuration.py
 node --test tests/hosted.test.mjs tests/team.test.mjs tests/engine.test.cjs
 ```
 
 The browser test uses a fresh temporary database and a loopback SMTP inbox on ports 18131 and 18132. It checks actual recipient headers and attachments, failure handling, review, exports, roles and smaller screens. It never loads installed sender credentials. The [offline edition](docs/original-readme.md) has separate browser and counter tests.
+
+The configuration test uses port 18161. It publishes a new line and grouped parameters, checks responsive layouts, verifies the guide and diagram, inspects 90,000 readings, tests blocked changes and database protections, and restarts the server to verify stored history. [CUDA hardware checks](docs/cuda.md) are separate.
 
 The account test uses temporary ports 18151 and 18152. It checks invitation expiry and reuse, an actual loopback OTP, revoked sessions, demo isolation, rework, the 8D print view and simulated Google OAuth and Gmail endpoints. Hosted tests use a mock connector and SQLite for the delivery claims. A passing test does not establish a live Gmail grant, SMS delivery or WhatsApp acceptance.
 

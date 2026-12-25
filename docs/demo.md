@@ -2,7 +2,7 @@
 
 For a screen-share with real email to **your own Gmail**, follow the [browser-only demo](online-demo.md). The steps below show the full server's automated team workflow.
 
-Sign in as Administrator in IQMRS 2.2. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01. Earlier cases stay in the database, so your new case number may differ.
+Sign in as Administrator in IQMRS 2.3. Use a private rehearsal installation with **Local SMTP** or **Local file**. Choose an idle LT-01 with the original training limits. For an optional opening exercise, use the [line configuration demo](configuration.md) on a separate parameter. Earlier cases stay in the database, so your new case number may differ.
 
 For the sketch-based walkthrough, follow [SPR4.1 OP7 WS](line-monitoring.md#demonstrate-the-sketch-in-a-minute). For a team exercise with real Gmail, start with [Phase 1](phase-1.md). The demonstration below uses the original leak example at SPR4.1 OP11.
 
