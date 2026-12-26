@@ -42,8 +42,10 @@ pub fn request(app: Shared, v: &Value, reset: bool) -> Resp {
     if dest.len() > 254 || dest.parse::<lettre::Address>().is_err() {
         return Err(invalid("Enter a valid email address."));
     }
-    if (reset && app.config.reset_origin().is_none())
-        || (app.config.gmail.is_none() && app.config.local.is_none())
+    let config = app.mail();
+    if config.locked
+        || (reset && config.reset_origin().is_none())
+        || (config.gmail.is_none() && config.local.is_none())
     {
         return Err(SETUP);
     }
@@ -79,6 +81,7 @@ pub fn request(app: Shared, v: &Value, reset: bool) -> Resp {
 }
 
 fn issue(app: &App, dest: &str, id: &str, reset: bool, purpose: &str) -> Result<(), ErrResp> {
+    let config = app.mail();
     let secret = if reset {
         let mut bytes = [0u8; 32];
         rand_core::OsRng.fill_bytes(&mut bytes);
@@ -107,7 +110,7 @@ fn issue(app: &App, dest: &str, id: &str, reset: bool, purpose: &str) -> Result<
             return Ok(());
         };
         credential = control::hash(hash.as_bytes());
-        if app.config.gmail.is_some() && !app.config.allowed(dest) {
+        if config.gmail.is_some() && !config.allowed(dest) {
             return log(&db, dest, &format!("{purpose} · recipient not approved"));
         }
         let at = now();
@@ -132,16 +135,16 @@ fn issue(app: &App, dest: &str, id: &str, reset: bool, purpose: &str) -> Result<
         }
     }
     let sent = if reset {
-        app.config.send_reset(dest, &secret)
+        config.send_reset(dest, &secret)
     } else {
-        app.config.send_pin(dest, &secret)
+        config.send_pin(dest, &secret)
     };
     let status = if sent.is_err() {
         let mut auth = app.auth.lock().unwrap();
         auth.recoveries.remove(&digest);
         auth.challenges.remove(id);
-        "send failed, check SMTP"
-    } else if app.config.gmail.is_some() {
+        "send failed, check Gmail authorization or SMTP"
+    } else if config.gmail.is_some() {
         "accepted by Gmail"
     } else {
         "private test inbox only"
@@ -214,7 +217,7 @@ fn expired_email_link_never_changes_a_password() {
     let app = App {
         db: std::sync::Mutex::new(rusqlite::Connection::open_in_memory().unwrap()),
         auth: std::sync::Mutex::new(Auth::default()),
-        config: crate::mail::Config::test_config(),
+        config: std::sync::RwLock::new(crate::mail::Config::test_config()),
         passwords: Default::default(),
     };
     let token = "ab".repeat(32);

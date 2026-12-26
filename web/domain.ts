@@ -76,6 +76,7 @@ export type Case = {
   route: Rule;
 };
 export type Data = {
+  mqtt?: boolean;
   user?: { email: string; role: string };
   plant: {
     plan: Plan;
@@ -85,6 +86,8 @@ export type Data = {
     revision: number;
     audit: { at: number; station: string; rule: Rule }[];
     run: null | {
+      mqtt?: string | null;
+      problem?: string | null;
       station: number;
       step: number;
       n: number;

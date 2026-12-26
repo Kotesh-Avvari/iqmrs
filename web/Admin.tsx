@@ -1,3 +1,4 @@
+import { Sender } from './Sender';
 import { Configuration } from './Configuration';
 import { request } from './domain';
 import { useEffect, useState } from 'react';
@@ -18,9 +19,12 @@ export function Admin({
   notify: (s: string) => void;
 }) {
   const [index, pick] = useState(0),
-    [tab, set] = useState('Routing'),
+    [tab, set] = useState(new URLSearchParams(location.search).has('sender') ? 'Gmail & demo' : 'Routing'),
     [job, show] = useState<number>(),
     [q, search] = useState('');
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has('sender')) history.replaceState(null, '', '/');
+  }, []);
   const { stations, jobs, revision, audit } = data.plant;
   const station = stations[index],
     mode = { ...data.modes[station.mode], name: station.trace.point.name };
@@ -77,6 +81,14 @@ export function Admin({
           </div>
         }
       />
+      {tab === 'Gmail & demo' &&
+        (data.user?.role === 'super' ? (
+          <Sender />
+        ) : (
+          <p className="note">
+            Only a super admin can connect the server mailbox or edit approved recipients.
+          </p>
+        ))}
       {tab === 'Line setup' ? (
         <Configuration
           installed
@@ -118,10 +130,16 @@ export function Admin({
             </p>
             <p>
               {data.sender
-                ? 'SMTP sender · ' + data.sender
-                : 'Automatic emails to line owners require an approved server sender. Use the setup guide under Routing.'}
+                ? 'Server sender · ' + data.sender
+                : 'Automatic emails to line owners require an approved server sender. Ask a super admin to connect Gmail above.'}
             </p>
             <button onClick={() => set('Routing')}>Manage routes</button>
+            <h3>PLC simulator</h3>
+            <p>
+              {data.mqtt
+                ? 'Select MQTTS in Overview to send training counters through the configured TLS broker.'
+                : 'Local simulation is available. To enable MQTTS, configure the broker on this server using docs/mqtts.md.'}
+            </p>
           </aside>
         </div>
       ) : tab === 'Routing' ? (
@@ -207,10 +225,10 @@ export function Admin({
             <p>
               {data.sender
                 ? 'Only addresses on the approved list can receive Gmail messages.'
-                : 'Set up a dedicated Gmail or Workspace sender with two-step verification and an app password.'}
+                : 'Open Gmail & demo to connect a dedicated Gmail or Google Workspace sender.'}
             </p>
             <details>
-              <summary>Gmail setup</summary>
+              <summary>Legacy SMTP setup</summary>
               <p>
                 On the host computer, stop IQMRS and run <code>python setup_gmail.py</code> from the project
                 directory. Enter the sender, approved addresses and Google app password. Restart the server.

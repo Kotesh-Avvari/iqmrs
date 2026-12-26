@@ -1,6 +1,6 @@
 # Accounts, access and optional services
 
-Use the full IQMRS application for these steps. For browser-only invitations, use the [Phase 1 team console](phase-1.md). Online profiles use ChatGPT identity and are stored separately. Account invitations work on the server that created them. For several people to use one installation they need access to that same server through an approved private network and HTTPS. A localhost installation serves only that computer. Giving someone an invitation does not give them access to the owner's private preview.
+For full browser access on an IT-hosted server follow the [2.4 Gmail and account setup](communication.md). For browser-only invitations, use the [Phase 1 team console](phase-1.md). Online profiles use ChatGPT identity and are stored separately. Account invitations work on the server that created them. For several people to use one installation they need access to that same server through an approved private network and HTTPS. A localhost installation serves only that computer. Giving someone an invitation does not give them access to the owner's private preview.
 
 ## Troubleshoot sign in
 
@@ -34,8 +34,8 @@ Only the host owner should access training messages. Keep the entire `var/` fold
 
 1. Use an IT-approved shared installation with a stable HTTPS origin and access for all invited recipients. Have IT terminate TLS and set `IQMRS_SECURE=1`. Use the [server Gmail setup](../README.md#send-with-gmail-or-google-workspace) with a dedicated sender and each exact recipient approved. A browser Gmail grant for a demo cannot run this service.
 2. Set `IQMRS_PUBLIC_URL` on the service to its own HTTPS origin, such as `https://quality.example.org`. The example address is a placeholder. Paths, credentials, localhost, query strings, fragments and private preview domains are unsuitable. Run the regular service from the same installation folder. Restart after changing settings. Email codes need the sender and approved recipient. Invitations and resets need the trusted address too.
-3. Confirm **Admin → People → Sign-in services** shows Gmail and a configured HTTPS link. Test one authorized personal address. Check **Sign-in email history** after a refresh. An unapproved address needs an allowlist change and restart. For a failed submission, check SMTP access, Workspace policy and sender credentials. For Gmail acceptance, check inbox, spam and corporate quarantine. Sign-in delivery attempts are separate from the incident **Delivery log**.
-4. If policy blocks app passwords, ask IT to review an approved mail integration. An unattended server OAuth implementation or an enterprise mail relay would require development. Do not disable organizational security controls. For a browser-only team with ChatGPT identity and individually confirmed sends, use [Phase 1](phase-1.md).
+3. Confirm **Admin → People → Sign-in services** shows Gmail and a configured HTTPS link. Test one authorized personal address. Check **Sign-in email history** after a refresh. For an unapproved address, ask a super admin to update approved recipients under Gmail & demo. Legacy file edits need a restart. For a failed submission, check SMTP access, Workspace policy and sender credentials. For Gmail acceptance, check inbox, spam and corporate quarantine. Sign-in delivery attempts are separate from the incident **Delivery log**.
+4. If policy blocks app passwords, ask IT to review an approved mail integration. The 2.4 server supports Google OAuth directly under Gmail & demo. Do not disable organizational security controls. For a browser-only team with ChatGPT identity and individually confirmed sends, use [Phase 1](phase-1.md).
 
 ## Choose an installed invitation mode
 
@@ -45,7 +45,7 @@ Only the host owner should access training messages. Keep the entire `var/` fold
 
 ## Create an administrator or operator
 
-1. Sign in as **Administrator** using the initial password in `var/admin.txt` on the machine running the server, unless configured by the installer. The built-in Administrator has Super admin access. Personal accounts use **Email and password**.
+1. Use a personal super admin, the nominated Google owner or sign in as **Administrator** using the initial password in `var/admin.txt` on the machine running the server, unless configured by the installer. The built-in Administrator has Super admin access. Personal accounts use **Email and password**.
 2. Open **Admin → People**. Enter the name, email and access level. With server Gmail configured, select **Create & email invitation**. In local mode select **Create invitation**. The result beside the profile shows the delivery status. **Resend** replaces the previous code. A new profile remains pending until activation.
 3. Have the user open the single-use email link within 24 hours or choose **Accept invitation** on the same installation, enter their invited address and code, and create their own password of at least 12 characters. Close the invitation screen before sharing the display.
 4. In **My profile** the named user can verify a mobile number if SMS is configured. Built-in accounts have no personal number. To create your own personal administrator account, use your email in step 2.
@@ -55,7 +55,7 @@ Only the host owner should access training messages. Keep the entire `var/` fold
 | --- | --- |
 | Operator | View checkpoints, investigate and record trial results. No approval, routing or user administration. |
 | Administrator | Operator capabilities plus approval, delivery controls, demo mode and operator invitations. |
-| Super admin | Administrator capabilities plus managing other named administrators and super admins. |
+| Super admin | Administrator capabilities plus managing other named administrators, super admins and the server sender. |
 
 The prototype shares case access across the installation. Do not use production records. Before a plant rollout, arrange IT review of scoped access, user lifecycle, authentication recovery, backups, personal data retention, monitoring and rate limits. Never put credentials, phone numbers, invitation codes or tokens in Git, slides, shared screenshots or chat.
 
@@ -67,7 +67,7 @@ Provide secrets through the server's environment or a protected secret manager b
 | --- | --- | --- |
 | Email code | Use the [full server Gmail instructions](../README.md#send-with-gmail-or-google-workspace). Approve each activated recipient address. | Choose **Email code**, request it and enter the six digits. The test relay in `demo.py` files messages locally only. |
 | Forgot password | Same server sender plus `IQMRS_PUBLIC_URL` on real installations. | Use **Forgot password?** with an activated personal profile. Check the button and delivery separately. |
-| Google sign-in | Set `IQMRS_GOOGLE_CLIENT_ID` to a Google Web application client ID authorized for this origin. | Activate the invitation first. Use the matching verified Gmail or Workspace account. Server checks the token signature, audience, issuer and expiry. This permission is separate from sending email. |
+| Google sign-in | Set `IQMRS_GOOGLE_CLIENT_ID` to a Google Web application client ID authorized for this origin. | Activate the invitation first unless IT nominated this address as the first owner. Use the matching verified Gmail or Workspace account. Server checks the token signature, audience, issuer and expiry. This permission is separate from sending email. |
 | Mobile OTP | Set `IQMRS_TWILIO_SID`, `IQMRS_TWILIO_TOKEN` and `IQMRS_VERIFY_SID` for an approved Twilio Verify service. Check destination and local registration requirements. | In **My profile** enter the number with country code, for example the `+91` prefix, request a verification code and verify it. Sign out, select **Mobile OTP** and request a fresh code. |
 | SMS incidents | Add `IQMRS_SMS_FROM` for an approved sender. | A verified user selects their checkpoint and **SMS** in **My profile**. Only a real Gmail route that includes this user's approved email can trigger a mobile notification. |
 | WhatsApp incidents | Add `IQMRS_WA_FROM` in international format without the WhatsApp prefix, and `IQMRS_WA_TEMPLATE` for an approved Twilio Content SID with template variable 1 for the event subject. | Obtain messaging consent before selecting **WhatsApp** in the profile. The same routing and verification requirements apply. |

@@ -8,16 +8,21 @@ use lettre::{
 };
 use serde::{Deserialize, Serialize};
 use std::{env, fs, time::Duration};
-#[derive(Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Gmail {
-    sender: String,
-    password: String,
-    allow: Vec<String>,
+    pub sender: String,
+    pub password: String,
+    pub allow: Vec<String>,
 }
+#[derive(Clone)]
 pub struct Config {
+    pub managed: bool,
+    pub locked: bool,
+    pub oauth: bool,
+    pub revision: i64,
     pub gmail: Option<Gmail>,
     pub local: Option<u16>,
-    delay: i64,
+    delay: Option<i64>,
 }
 fn list(s: &str) -> impl Iterator<Item = &str> {
     s.split(',').map(str::trim).filter(|x| !x.is_empty())
@@ -26,29 +31,40 @@ impl Config {
     #[cfg(test)]
     pub(crate) fn test_config() -> Self {
         Self {
+            locked: false,
+            managed: false,
+            oauth: false,
+            revision: 0,
             gmail: None,
             local: None,
-            delay: 10,
+            delay: Some(10),
         }
     }
 
-    pub fn load() -> Self {
-        let gmail = match fs::read("var/gmail.json") {
+    fn legacy_sender() -> Option<Gmail> {
+        match fs::read("var/gmail.json") {
             Ok(b) => {
                 Some(serde_json::from_slice::<Gmail>(&b).expect("Check var/gmail.json formatting"))
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(_) => panic!("Cannot read Gmail settings"),
-        };
+        }
+    }
+    pub fn load(managed: bool) -> Self {
+        // A managed row (including a disconnect) fully supersedes the host file.
+        let gmail = if managed { None } else { Self::legacy_sender() };
         let local = env::var("IQMRS_LOCAL_SMTP_PORT")
             .ok()
             .map(|s| s.parse().expect("Invalid local SMTP port"));
         let delay = env::var("IQMRS_SECONDS")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(if gmail.is_some() { 600 } else { 10 })
-            .clamp(5, 86400);
+            .map(|v: i64| v.clamp(5, 86400));
         Self {
+            locked: false,
+            managed,
+            oauth: false,
+            revision: 0,
             gmail,
             local,
             delay,
@@ -68,7 +84,10 @@ impl Config {
             ),
         )
     }
-    fn account_mail(&self, to: &str, subject: &str, body: String) -> Result<()> {
+    pub fn account_mail(&self, to: &str, subject: &str, body: String) -> Result<()> {
+        if self.locked {
+            return Err("Sender locked");
+        }
         let sender = self.sender().unwrap_or("iqmrs@example.invalid");
         let msg = Message::builder()
             .from(sender.parse().map_err(|_| "Address")?)
@@ -79,6 +98,9 @@ impl Config {
         let relay = if let Some(g) = &self.gmail {
             if !g.allow.iter().any(|a| a.eq_ignore_ascii_case(to)) {
                 return Err("Not approved");
+            }
+            if self.oauth {
+                return crate::sender::deliver(g, &msg);
             }
             SmtpTransport::relay("smtp.gmail.com")
                 .map_err(|_| "TLS")?
@@ -96,7 +118,7 @@ impl Config {
             .map_err(|_| "Delivery")?;
         Ok(())
     }
-    fn public_origin() -> Option<reqwest::Url> {
+    pub fn public_origin() -> Option<reqwest::Url> {
         env::var("IQMRS_PUBLIC_URL")
             .ok()
             .and_then(|v| reqwest::Url::parse(&v).ok())
@@ -118,6 +140,9 @@ impl Config {
     // Never derive a link from request headers. Only a private loopback
     // SMTP test sink may use the explicitly configured rehearsal origin.
     pub fn reset_origin(&self) -> Option<reqwest::Url> {
+        if self.locked {
+            return None;
+        }
         if self.gmail.is_some() {
             return Self::public_origin();
         }
@@ -140,6 +165,9 @@ impl Config {
         self.account_mail(to,"Reset your IQMRS password",format!("Use this link to choose a new password for your IQMRS profile. It expires in 15 minutes and works once.\n\n{url}\n\nKeep this link private. If you did not request a password reset, ignore this message and contact your administrator."))
     }
     pub fn invite(&self, to: &str, code: &str) -> &'static str {
+        if self.locked {
+            return "Sender locked · restore the server mail settings";
+        }
         if self.gmail.is_none() && self.local.is_none() {
             return "Manual code only · no mail service configured";
         }
@@ -192,11 +220,10 @@ impl Config {
         self.gmail.as_ref().map(|g| g.sender.as_str())
     }
     pub fn delay(&self, warning: bool) -> i64 {
-        if warning {
-            self.delay * 3 / 2
-        } else {
-            self.delay
-        }
+        let delay = self
+            .delay
+            .unwrap_or(if self.gmail.is_some() { 600 } else { 10 });
+        if warning { delay * 3 / 2 } else { delay }
     }
     pub fn validate(&self, r: &Rule) -> Result<()> {
         if list(&r.to).next().is_none() || list(&r.manager).next().is_none() {
@@ -387,6 +414,10 @@ impl Job {
                     .all(|a| g.allow.iter().any(|s| s.eq_ignore_ascii_case(a)))
                 {
                     return Err("A recipient is no longer approved.");
+                }
+                if config.oauth {
+                    crate::sender::deliver(g, &msg)?;
+                    return Ok("Accepted");
                 }
                 SmtpTransport::relay("smtp.gmail.com")
                     .map_err(|_| "Gmail TLS setup failed.")?

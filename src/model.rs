@@ -16,7 +16,7 @@ impl Station {
         )
     }
 }
-static RECIPE: LazyLock<Value> =
+pub(crate) static RECIPE: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../plc/scenario.json")).unwrap());
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub fn now() -> i64 {
@@ -95,6 +95,10 @@ pub struct Incident {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Run {
+    #[serde(default)]
+    pub mqtt: Option<String>,
+    #[serde(default)]
+    pub problem: Option<String>,
     pub station: usize,
     pub step: usize,
     pub n: u64,
@@ -377,38 +381,59 @@ impl State {
                 changed = true;
             }
         }
-        if let Some(mut run) = self.run.take() {
-            if run.running && run.last < t {
-                run.last = t;
-                changed = true;
-                let ticks = RECIPE["windowSeconds"].as_u64().unwrap() as usize;
-                let inc = RECIPE["inspectionsPerTick"].as_u64().unwrap();
-                let d = RECIPE["rejectsPerTick"][run.step].as_u64().unwrap();
-                run.n += inc;
-                run.r += d;
-                run.rejected += d as u32;
-                run.step += 1;
-                if run.step % ticks == 0 {
-                    run.incident = self
-                        .sample(
-                            run.station,
-                            (inc * ticks as u64) as u32,
-                            run.rejected,
-                            "PLC simulator",
-                            config,
-                        )
-                        .map(|j| j + 45);
-                    run.rejected = 0;
-                    if run.incident.is_some()
-                        || run.step >= RECIPE["rejectsPerTick"].as_array().unwrap().len()
-                    {
-                        run.running = false
-                    }
+        if let Some(run) = self.run.as_mut()
+            && run.running
+        {
+            if run.mqtt.is_some() {
+                if t - run.last > 25 {
+                    run.running = false;
+                    run.problem =
+                        Some("MQTTS timed out. Check broker connectivity and start again.".into());
+                    self.events
+                        .push(json!({"kind":"MQTTS timeout","run":run.mqtt}));
+                    changed = true;
                 }
+            } else if run.last < t {
+                self.simulator_step(config);
+                changed = true;
             }
-            self.run = Some(run);
         }
         changed
+    }
+    pub(crate) fn simulator_step(&mut self, config: &Config) {
+        if let Some(mut run) = self.run.take() {
+            run.last = now();
+            let ticks = RECIPE["windowSeconds"].as_u64().unwrap() as usize;
+            let inc = RECIPE["inspectionsPerTick"].as_u64().unwrap();
+            let d = RECIPE["rejectsPerTick"][run.step].as_u64().unwrap();
+            run.n += inc;
+            run.r += d;
+            run.rejected += d as u32;
+            run.step += 1;
+            if run.step % ticks == 0 {
+                run.incident = self
+                    .sample(
+                        run.station,
+                        (inc * ticks as u64) as u32,
+                        run.rejected,
+                        if run.mqtt.is_some() {
+                            "PLC simulator · MQTTS"
+                        } else {
+                            "PLC simulator"
+                        },
+                        config,
+                    )
+                    .map(|j| j + 45);
+                run.rejected = 0;
+                if run.incident.is_some()
+                    || run.step >= RECIPE["rejectsPerTick"].as_array().unwrap().len()
+                {
+                    run.running = false
+                }
+            }
+
+            self.run = Some(run);
+        }
     }
     #[cfg(test)]
     pub fn apply(&mut self, cmd: &Value, admin: bool, config: &Config) -> Result<Value> {
@@ -462,6 +487,9 @@ impl State {
                 }
                 if kind == "start" {
                     self.run = Some(Run {
+                        mqtt: (cmd["mqtt"] == true)
+                            .then(|| uuid::Uuid::new_v4().simple().to_string()),
+                        problem: None,
                         station: i,
                         step: 0,
                         n: RECIPE["initialInspected"].as_u64().unwrap(),

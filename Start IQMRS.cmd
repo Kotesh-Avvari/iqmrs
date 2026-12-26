@@ -14,7 +14,8 @@ if not exist dist\index.html (
 )
 echo IQMRS - keep the server window open. Press Ctrl+C there to stop.
 echo Open http://127.0.0.1:3100 if the browser does not launch.
-echo The first launch creates var\admin.txt and var\operator.txt for sign-in.
+echo First local launch normally creates var\admin.txt and var\operator.txt.
+echo For daily sign-in, use Admin then People to create your own administrator profile.
 set "IQMRS_BIND=127.0.0.1:3100"
 start "IQMRS server" /D "%CD%" "%CD%\iqmrs.exe"
 timeout /t 3 >nul

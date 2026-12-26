@@ -1,0 +1,59 @@
+.senderPanel {
+  margin-bottom: 38px;
+  overflow-wrap: anywhere;
+}
+.senderPanel > .between {
+  margin-bottom: 18px;
+}
+.senderPanel .eyebrow {
+  color: var(--teal);
+  display: block;
+  margin-bottom: 8px;
+}
+.senderPanel .row {
+  flex-wrap: wrap;
+}
+.senderPanel h3 {
+  min-width: 0;
+}
+.senderPanel .row > svg,
+.gmailReturn svg {
+  color: var(--teal);
+}
+.senderPanel form label > *,
+.senderPanel form label {
+  min-width: 0;
+  max-width: 100%;
+}
+.senderPanel .senderActions {
+  margin-top: 16px;
+}
+.senderPanel code {
+  white-space: normal;
+}
+.senderPanel details {
+  margin-top: 22px;
+}
+.senderPanel .member {
+  display: block;
+}
+.gmailReturn {
+  max-width: 580px;
+  margin: 12vh auto;
+}
+.setupAccess {
+  margin: 16px 0 25px;
+}
+.setupAccess p {
+  max-width: 60ch;
+}
+@media (max-width: 620px) {
+  .senderPanel > .between {
+    flex-direction: column;
+    gap: 14px;
+    align-items: start;
+  }
+  .senderPanel .work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

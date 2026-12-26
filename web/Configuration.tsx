@@ -31,7 +31,7 @@ export function Compliance() {
     <footer className="compliance">
       <div>
         <ShieldCheck />
-        IQMRS 2.3 · Quality controls
+        IQMRS 2.4 · Quality controls
       </div>
       <span>
         Supports selected ISO 9001:2015 and IATF 16949:2016 controls for change history and traceability.

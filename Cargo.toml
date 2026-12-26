@@ -1,6 +1,6 @@
 [package]
 name = "iqmrs"
-version = "2.3.1"
+version = "2.4.0"
 edition = "2024"
 license = "MIT"
 
@@ -16,7 +16,9 @@ uuid = {version="1",features=["v4"]}
 argon2 = "0.5"
 rand_core = {version="0.6",features=["getrandom"]}
 time = {version="0.3",features=["formatting"]}
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls","blocking"] }
 jsonwebtoken = { version = "9", default-features = false }
 libloading = "0.8.9"
 ring = "0.17.14"
+base64 = "0.22"
+rumqttc = {version = "0.25.1", default-features = false, features = ["use-rustls-no-provider"]}

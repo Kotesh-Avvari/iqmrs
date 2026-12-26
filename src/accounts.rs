@@ -203,13 +203,14 @@ pub async fn password_login(app: Shared, h: HeaderMap, v: Value) -> Resp {
     session(&app, &h, user, Some(&credential))
 }
 pub async fn providers(State(app): State<Shared>) -> Response {
+    let config = app.mail();
     Json(json!({
-        "recovery": app.config.reset_origin().is_some(),
-        "sandbox": app.config.gmail.is_none() && app.config.local.is_some(),
+        "recovery": config.reset_origin().is_some(),
+        "sandbox": config.gmail.is_none() && config.local.is_some(),
         "ai": env("IQMRS_OLLAMA_MODEL").is_some(),
         "google": env("IQMRS_GOOGLE_CLIENT_ID"),
         "sms": twilio().is_some() && env("IQMRS_VERIFY_SID").is_some(),
-        "mail": app.config.gmail.is_some() || app.config.local.is_some(),
+        "mail": !config.locked && (config.gmail.is_some() || config.local.is_some()),
         "mobile": twilio().is_some() && env("IQMRS_SMS_FROM").is_some(),
         "whatsapp": twilio().is_some() && env("IQMRS_WA_TEMPLATE").is_some() && env("IQMRS_WA_FROM").is_some()
     })).into_response()
@@ -308,7 +309,8 @@ fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
     tx.commit().map_err(|_| DB_ERROR)?;
     drop(db);
     if let Some((code, attempt)) = invite {
-        let status = app.config.invite(&email, &code);
+        let config = app.mail();
+        let status = config.invite(&email, &code);
         app.db
             .lock()
             .unwrap()
@@ -318,7 +320,7 @@ fn manage(app: &App, h: &HeaderMap, v: &Value, op: &str) -> Resp {
             )
             .map_err(|_| DB_ERROR)?;
         out = json!({"delivery":status});
-        if app.config.gmail.is_none() {
+        if config.gmail.is_none() && !config.locked {
             out["invite"] = json!(code);
         }
     }
@@ -575,13 +577,55 @@ async fn google(app: Shared, h: &HeaderMap, v: &Value) -> Resp {
     let claims = decode::<Value>(jwt, &key, &checks)
         .map_err(|_| DENIED)?
         .claims;
-    let email = input(&claims, "email")?.to_lowercase();
+    let email = google_identity(&claims)?;
+    if let Some(owner) = env("IQMRS_OWNER_EMAIL")
+        && owner.trim().eq_ignore_ascii_case(&email)
+        && app.access(&email).is_err()
+    {
+        // Only the host can nominate the first owner. Never upgrade an existing profile.
+        let bootstrap = app.clone();
+        let addr = email.clone();
+        tokio::task::spawn_blocking(move || provision_owner(&bootstrap, &addr))
+            .await
+            .map_err(|_| DB_ERROR)??;
+    }
+    session(&app, h, app.access(&email)?, None)
+}
+fn google_identity(claims: &Value) -> Result<String, ErrResp> {
+    let email = input(claims, "email")?.to_lowercase();
     if claims["email_verified"] != true
-        || (!email.ends_with("@gmail.com") && !claims["hd"].is_string())
+        || email.parse::<lettre::Address>().is_err()
+        || (!email.ends_with("@gmail.com") && claims["hd"].as_str().is_none_or(str::is_empty))
     {
         return Err(DENIED);
     }
-    session(&app, h, app.access(&email)?, None)
+    Ok(email)
+}
+fn provision_owner(app: &App, email: &str) -> Result<(), ErrResp> {
+    // A one-time random password cannot be used for login. The owner may set one via recovery.
+    let unused = hash_password(&Uuid::new_v4().to_string())?;
+    let mut db = app.db.lock().unwrap();
+    let tx = db.transaction().map_err(|_| DB_ERROR)?;
+    let count = tx
+        .execute(
+            "INSERT OR IGNORE INTO accounts(email,name,role,hash)
+        SELECT ?1,?1,'super',?2 WHERE NOT EXISTS(SELECT 1 FROM accounts WHERE role='super')",
+            params![email, unused],
+        )
+        .map_err(|_| DB_ERROR)?;
+    if count == 1 {
+        tx.execute(
+            "INSERT INTO access_log VALUES(?,?,?,?)",
+            params![
+                now(),
+                email,
+                "Initial owner · verified Google identity",
+                email
+            ],
+        )
+        .map_err(|_| DB_ERROR)?;
+    }
+    tx.commit().map_err(|_| DB_ERROR)
 }
 pub async fn account(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Value>) -> Resp {
     check(&h)?;
@@ -665,7 +709,7 @@ pub async fn mobile(app: Shared, job: mail::Job) {
         return;
     };
     for (email, phone, channel) in list {
-        if !app.config.allowed(&email)
+        if !app.mail().allowed(&email)
             || !job
                 .to
                 .split(',')

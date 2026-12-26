@@ -1,4 +1,4 @@
-# IQMRS 2.3.1
+# IQMRS 2.4.0
 
 IQMRS tracks first-pass rejects across configurable assembly lines. A Rust service detects abnormal inspection windows, routes the incident to the line owner and failure specialist, and escalates missed acknowledgements. Investigators can read, view or listen to a failure tree. Quality review turns the evidence and corrective action into a searchable lesson.
 
@@ -6,9 +6,17 @@ IQMRS tracks first-pass rejects across configurable assembly lines. A Rust servi
 
 [Project handover](docs/HANDOVER.md) · [Sign in and recover access](docs/team.md#troubleshoot-sign-in) · [Online team accounts](docs/phase-1.md)
 
+## What changed in 2.4
+
+- **Personal access.** Use **Admin → People → Set up my administrator profile** once, or have IT nominate a verified Google identity as the first owner. Sign in with your own account for daily work.
+- **Persistent Gmail.** On the full HTTPS service, a super admin can connect Google directly under **Admin → Gmail & demo**, change approved recipients and test or disconnect the sender. A connected server handles invitations, OTP, reset links and enabled incident routes after sign-out or restart. Follow the [IT and browser setup guide](docs/communication.md).
+- **MQTTS.** After [broker setup](docs/mqtts.md), administrators can choose a TLS broker in Overview. The original local simulator remains available.
+
+The shared Rust service is the browser-only path for staff who need all three upgrades. IT hosts it once. The separate ChatGPT team console keeps its existing identity and confirmed-send behavior. A private preview has a training inbox. Credentials and records stay with their own installation.
+
 ## Sign in or reset a password
 
-Choose **Administrator** or **Operator** for the password created on that host. These two accounts have no personal email. For email sign-in, create a named profile under **Admin → People**, then sign out and **Accept invitation**. A pending profile must be activated before you request an email code or password reset.
+Choose **Email and password** for your personal profile or the matching Google identity when configured. Choose **Administrator** or **Operator** for first access or emergency recovery with the host password. These two accounts have no personal email. For email sign-in, create a named profile under **Admin → People**, then sign out and **Accept invitation**. A pending profile must be activated before you request an email code or password reset.
 
 **Forgot password?** sends a single-use link for an existing, active personal profile. Open it within 15 minutes, enter a new password twice and sign in again. **Email code** is a separate five-minute sign-in option. The private preview captures both in its own test inbox. The regular installed server needs an approved mail sender and a trusted HTTPS address for real reset links. See [the setup and troubleshooting guide](docs/team.md). The online team console uses your ChatGPT identity.
 
@@ -40,6 +48,7 @@ The station assignments are provisional. SPR4.1 OP2 Bending, OP5 VS tilt and OP7
 | --- | --- | --- |
 | Present a single case without installing software | [Management demo](docs/online-demo.md) → Admin → Connect Gmail | Only your connected mailbox, with confirmation |
 | Invite teammates and work on shared cases online | [Team console](docs/phase-1.md) → Connect Gmail → People | The invited address and, for incident notifications, the active contact for that line and parameter or the manager. Each send needs a click. |
+| Run automatic access and incident email | [Shared Rust service](docs/communication.md) → Admin → Gmail & demo | Approved individuals. Each enabled incident route also requires administrator confirmation before simulation. |
 | Demonstrate automatic timed escalation | Installed service → Admin → Routing | Local storage or test inbox by default. Approved contacts when server Gmail is enabled. |
 
 The public rehearsal and signed-in team console share a website. Team profiles and cases require authorization. The installed Rust server has its own records. A pending invitation in the private preview stays there. To invite the same colleague online, create a new invitation in **Team console → People**. Use training accounts and synthetic case data.
@@ -59,7 +68,7 @@ cargo run --locked
 ```
 
 1. Open [http://127.0.0.1:3100](http://127.0.0.1:3100). Launching the root `index.html` opens the earlier offline demo, which has no login or email server.
-2. On first start the server generates separate random passwords in `var/admin.txt` and `var/operator.txt`. Open the appropriate file locally, select **Administrator** or **Operator**, and paste the password. The operator can investigate cases. Only an administrator can publish line changes, export revision history, edit routes, export raw emails, retry deliveries and approve lessons.
+2. For first access, use your [nominated Google owner](docs/communication.md) if configured. Otherwise, by default the server generates separate random passwords in `var/admin.txt` and `var/operator.txt`. Open the appropriate file locally, select **Administrator** or **Operator**, and paste the password. The operator can investigate cases. Only an administrator can publish line changes, export revision history, edit routes, export raw emails, retry deliveries and approve lessons.
 3. Select the checkpoint, then **Start PLC simulator**. After approximately eight seconds, choose **Email**. Wait ten seconds without acknowledging to watch the escalation. Continue with [the walkthrough](docs/demo.md).
 4. **Sign out** ends the browser session. **Ctrl+C** stops the service. The SQLite database survives restarts. The next run groups signals into any open incident for that station. Close it first to demonstrate a new incident.
 
@@ -67,18 +76,24 @@ The normal installation saves MIME messages privately in `var/inbox` by default.
 
 ## Send with Gmail or Google Workspace
 
-These steps cover unattended team delivery on the installed server. For self-addressed email from your browser see [the online guide](docs/online-demo.md). Use a dedicated, authorized training account. Each route can send real email, including when a simulator triggers a case. Use test addresses first. The built-in examples carry a demo label.
+**Recommended for a shared service.** Use the [2.4 configuration guide](docs/communication.md). IT provides the trusted HTTPS address, encryption key and Google web client. In **Admin → Gmail & demo**, authorize the dedicated mailbox and save approved recipients. Click **Test to sender** before inviting users. The administrator can update recipients without a restart. Once connected, continue at **Admin → Routing** in step 3 below. A managed connection takes effect immediately.
+
+![Server Gmail configuration using synthetic training addresses](docs/workflow/gmail-setup.png)
+
+### Existing host-file option and route setup
+
+The original SMTP helper remains available for installations that have never saved a managed sender. A managed row, including a disconnected row, takes precedence over the file. For self-addressed email from your browser see [the online guide](docs/online-demo.md). Use a dedicated, authorized training account. Each route can send real email, including when a simulator triggers a case. Use test addresses first. The built-in examples carry a demo label.
 
 1. Enable Google two-step verification. Create a [Google app password](https://support.google.com/accounts/answer/185833) for IQMRS. Some Workspace policies block app passwords. If the option is unavailable, consult your administrator. The background worker uses authenticated SMTP over TLS on `smtp.gmail.com:465`. The online demo uses an interactive Gmail connection.
 2. Stop the regular server. With Python 3 installed, run `py setup_gmail.py` on Windows or `python3 setup_gmail.py` on Linux/macOS from the application folder. Enter the sender, the exact approved recipient addresses separated by commas and the 16-character app password at the hidden prompt. Never use your normal Google password. The helper writes `var/gmail.json` locally. Keep this folder outside shared, synced or publicly served directories.
-3. Restart the regular server. Sign in as **Administrator**, then select **Admin → Routing**. Pick a checkpoint, for example **LT-01** for SPR4.1 OP11 leakage or **TQ-02** for SPR8 OP6 torque. Each configured parameter has an independent route. New parameters start with external mail disabled.
+3. If using the host file, restart the regular server. Sign in with administrator access, then select **Admin → Routing**. Pick a checkpoint, for example **LT-01** for SPR4.1 OP11 leakage or **TQ-02** for SPR8 OP6 torque. Each configured parameter has an independent route. New parameters start with external mail disabled.
 4. Replace the example addresses with approved contacts. Enter the line owner under **To**, specialists under **Cc**, and a distinct escalation manager. Use commas for multiple addresses. Check **Send real notifications with Gmail**, save the route and confirm.
-5. Choose **Send test**. This includes the manager. Check **Delivery log** and the recipient inboxes before running the simulator. **Accepted** means the indicated SMTP server accepted the message. It cannot confirm inbox placement. **Filed** means local storage only. For **Failed** or **Unconfirmed**, check Sent and the receiving mailbox before manually retrying to avoid duplicates.
+5. Choose **Send test**. This includes the manager. Check **Delivery log** and the recipient inboxes before running the simulator. **Accepted** means the configured mail provider accepted the message. It cannot confirm inbox placement. **Filed** means local storage only. For **Failed** or **Unconfirmed**, check Sent and the receiving mailbox before manually retrying to avoid duplicates.
 6. Start the simulator at that checkpoint and confirm the email warning. The initial alert goes to the owner and specialists with the failure tree attached. The service adds the manager once if nobody acknowledges by the deadline. It sends updates for acknowledgement, a critical upgrade, a failed validation or return to investigation, and closure. The incident keeps its initial recipients for the thread. Route changes apply to new incidents. The service rechecks its approved addresses before each external submission.
 
 For installed account invitations and password reset links, also set `IQMRS_PUBLIC_URL` to the approved HTTPS origin of this same server before startup. Review [invitation setup and fallback modes](docs/team.md).
 
-With Gmail configured the critical deadline defaults to **600 seconds**. Warnings allow 50% longer. For a supervised timed exercise set `IQMRS_SECONDS` before starting the server, between 5 and 86400. To stop external delivery, shut down the service, revoke the Google app password, remove the local Gmail settings and restart. Old Gmail jobs will fail closed. Close outstanding cases before changing the sender.
+With Gmail configured the critical deadline defaults to **600 seconds**. Warnings allow 50% longer. For a supervised timed exercise set `IQMRS_SECONDS` before starting the server, between 5 and 86400. For managed connections choose **Disconnect** and revoke the Google access. For file-only setups, stop the service, revoke the app password, remove the local Gmail settings and restart. Old Gmail jobs will fail closed. Close outstanding cases before changing the sender.
 
 ![Admin console showing separate recipients for an excessive leakage incident](docs/workflow/routing.png)
 
@@ -105,9 +120,13 @@ python tests/workflow.py
 python tests/recovery.py
 python tests/accounts.py
 python tests/password_reset.py
+python tests/personal_admin.py
+python tests/google_server.py
 python tests/configuration.py
 node --test tests/hosted.test.mjs tests/team.test.mjs tests/engine.test.cjs
 ```
+
+The [Google test](docs/communication.md) uses OpenSSL and temporary loopback endpoints for a signed Google identity and Gmail API. It never accesses a real mailbox. Follow [MQTTS checks](docs/mqtts.md) for the separate TLS broker fixture.
 
 The browser test uses a fresh temporary database and a loopback SMTP inbox on ports 18131 and 18132. It checks actual recipient headers and attachments, failure handling, review, exports, roles and smaller screens. It never loads installed sender credentials. The [offline edition](docs/original-readme.md) has separate browser and counter tests.
 

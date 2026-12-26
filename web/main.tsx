@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { type Data, type Command, request, inc } from './domain';
 import { Overview } from './Overview';
+import { GoogleReturn } from './Sender';
 import { Admin } from './Admin';
 import { Investigation } from './Investigation';
 import { CaseList, Modal, MailView } from './ui';
@@ -59,7 +60,7 @@ function App() {
     return () => window.removeEventListener('hashchange', linked);
   }, []);
   const [data, setData] = useState<Data | null>(),
-    [page, setPage] = useState('Overview'),
+    [page, setPage] = useState(new URLSearchParams(location.search).has('sender') ? 'Admin' : 'Overview'),
     [index, setIndex] = useState(0),
     [focus, set] = useState(0);
   const [modal, show] = useState<number | string>(),
@@ -83,6 +84,13 @@ function App() {
       const d = await request('state');
       if (id === generation.current) {
         setData(d);
+        if (d.user?.email.includes('@')) {
+          try {
+            localStorage.setItem('iqmrs.personal', 'yes');
+          } catch {
+            /* private browser */
+          }
+        }
         fail('');
       }
     } catch (e) {
@@ -280,4 +288,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  location.pathname === '/gmail/callback' ? <GoogleReturn /> : <App />,
+);

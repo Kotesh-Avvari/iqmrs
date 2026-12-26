@@ -48,6 +48,7 @@ export function Overview({
   const { stations, cases, run, plan: layout } = data.plant;
   const ordered = order(layout);
   const lines = layout.lines.filter((l) => !l.archived);
+  const [mqtt, setBroker] = useState(false);
   const [filter, setFilter] = useState(0),
     [status, setStatus] = useState('All'),
     [modal, show] = useState(''),
@@ -76,7 +77,15 @@ export function Overview({
     )
       return;
     try {
-      await command({ op, version: layout.version, station: index, n: +n, r: +r, confirm: !!confirmMail });
+      await command({
+        op,
+        mqtt: op === 'start' && mqtt,
+        version: layout.version,
+        station: index,
+        n: +n,
+        r: +r,
+        confirm: !!confirmMail,
+      });
       show('');
     } catch {}
   };
@@ -120,6 +129,17 @@ export function Overview({
       <div className="monitorline between">
         <div className="row">
           <Radio />
+          {data.admin && data.mqtt && (
+            <select
+              aria-label="Simulator transport"
+              value={(running ? !!run.mqtt : mqtt) ? 'mqtt' : 'local'}
+              disabled={running}
+              onChange={(e) => setBroker(e.target.value === 'mqtt')}
+            >
+              <option value="local">Local simulator</option>
+              <option value="mqtt">MQTTS · broker</option>
+            </select>
+          )}
           <select aria-label="Monitor station" value={index} onChange={(e) => setIndex(+e.target.value)}>
             {ordered.map(({ i }) => {
               const t = stations[i];
@@ -134,6 +154,7 @@ export function Overview({
         {running ? (
           <button className="quiet" onClick={() => pick(run.station)}>
             <span className="pulse" />
+            {run.mqtt ? 'MQTTS · ' : ''}
             {stations[run.station].id} · {fmt(run.n)} inspected · {fmt(run.r)} rejected · {run.step} s ·{' '}
             {recipe.windowSeconds} s windows
           </button>
@@ -144,6 +165,11 @@ export function Overview({
           </small>
         )}
       </div>
+      {run?.problem && (
+        <p className="danger" role="alert">
+          {run.problem} Select Local simulator to rehearse without a broker.
+        </p>
+      )}
       <section className={'responsebar between ' + (incident ? 'alert' : '')}>
         <div>
           <b>

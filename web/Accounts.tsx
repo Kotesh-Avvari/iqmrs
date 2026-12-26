@@ -54,7 +54,9 @@ function Google({
               await request('account', { op: 'google', credential: v.credential });
               await refresh();
             } catch {
-              error('Sign in with the Google account for your active invitation.');
+              error(
+                'Use the verified Google account for an active profile or the designated first owner. Pending invitations require activation.',
+              );
             }
           },
         });
@@ -67,9 +69,18 @@ function Google({
   }, [id]);
   return <div ref={button} />;
 }
+function preferredLogin() {
+  try {
+    return localStorage.getItem('iqmrs.personal') === 'yes' ? 'named' : 'admin';
+  } catch {
+    return 'admin';
+  }
+}
 export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
   const [link] = useState(() => new URLSearchParams(location.hash.slice(1)));
-  const [role, set] = useState(link.has('reset') ? 'reset' : link.has('invite') ? 'activate' : 'admin');
+  const [role, set] = useState(
+    link.has('reset') ? 'reset' : link.has('invite') ? 'activate' : preferredLogin(),
+  );
   const [visible, view] = useState(false),
     [pending, wait] = useState(false),
     [error, fail] = useState(''),
@@ -208,8 +219,11 @@ export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
       )}
       {builtin && (
         <p className="loginhint">
-          Built-in account · Use the password from <code>var/{role}.txt</code> on this server unless your
-          installer set it. Email codes require a personal profile.
+          Built-in account · For emergency or first access only. For daily access, choose{' '}
+          <button type="button" className="quiet" onClick={() => changeRole('named')}>
+            Email and password
+          </button>{' '}
+          {settings?.google ? 'or use Google sign-in.' : 'with your personal profile.'}
         </p>
       )}
       {(role === 'email' || forgot || requested) && settings?.sandbox && (
@@ -383,6 +397,12 @@ export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
         <details>
           <summary>First time signing in?</summary>
           <p>
+            If IT has nominated your Google email as the first owner, sign in with Google. Otherwise, use the
+            built-in password from the host administrator once, then set up a personal account in Admin →
+            People. The initial host files are var/admin.txt and var/operator.txt unless the installer
+            supplied passwords.
+          </p>
+          <p>
             Choose Accept invitation with the email and private code from your administrator. Activate your
             profile before using a password, email code or Google sign-in. A mobile number must be verified
             under My profile first.
@@ -409,6 +429,8 @@ export function Credentials({ refresh }: { refresh: () => Promise<void> }) {
   );
 }
 export function Accounts({ data, profile = false }: { data: Data; profile?: boolean }) {
+  const [personal, wizard] = useState(false);
+  const [destination, setDestination] = useState('');
   const [delivery, log] = useState<{ at: number; email: string; status: string }[]>([]);
   const [users, set] = useState<User[]>([]),
     [me, own] = useState<Profile | null>(),
@@ -437,7 +459,10 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
       const r = await request('account', { op, ...fields });
       if (r.delivery) {
         say(r.delivery);
-        if (r.invite) invite(r.invite);
+        if (r.invite) {
+          invite(r.invite);
+          setDestination((fields as { email: string }).email);
+        }
       } else if (r.challenge) key(r.challenge);
       else {
         key('');
@@ -560,12 +585,31 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
               <button onClick={() => refresh().catch((e) => fail(e.message))}>Refresh</button>
             </div>
             <p>
-              These profiles belong to this server.{' '}
+              These profiles belong to this server. Use Gmail & demo for automatic delivery here.{' '}
               <a href={demoSite + '/?team=1'} target="_blank" rel="noreferrer">
                 Open the separate online team console
               </a>{' '}
-              to invite colleagues through connected Gmail.
+              for separate ChatGPT accounts and manually confirmed sends.
             </p>
+            {root && data.user?.email === 'admin' && (
+              <div className="note setupAccess">
+                <h3>Use your own administrator account</h3>
+                <p>
+                  Keep the built-in login for emergencies. Activate a personal super admin profile to use an
+                  email and password, Google sign-in or an email code.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    wizard(!personal);
+                    invite('');
+                    say('');
+                  }}
+                >
+                  {personal ? 'Invite a colleague' : 'Set up my administrator profile'}
+                </button>
+              </div>
+            )}
             {users.length === 0 && <p>No named accounts yet. Create a private invitation to get started.</p>}
             {users.map((u) => (
               <div className="between member" key={u.email}>
@@ -652,13 +696,20 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
             </details>
           </section>
           <form
+            key={String(personal)}
             className="paper"
             onSubmit={(e) => {
               e.preventDefault();
               send(Object.fromEntries(new FormData(e.currentTarget)), 'invite');
             }}
           >
-            <h2>Invite someone</h2>
+            <h2>{personal ? 'My administrator profile' : 'Invite someone'}</h2>
+            {personal && (
+              <p>
+                Use your own email. You will have super admin access after activation. If you already have a
+                profile, sign in with that address.
+              </p>
+            )}
             <label>
               Name
               <input name="name" maxLength={90} required />
@@ -669,9 +720,9 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
             </label>
             <label>
               Access
-              <select name="role">
+              <select key={String(personal)} name="role" defaultValue={personal ? 'super' : 'operator'}>
                 {Object.entries(roles)
-                  .filter(([id]) => root || id === 'operator')
+                  .filter(([id]) => (personal ? id === 'super' : root || id === 'operator'))
                   .map(([id, label]) => (
                     <option key={id} value={id}>
                       {label}
@@ -694,6 +745,18 @@ export function Accounts({ data, profile = false }: { data: Data; profile?: bool
             {code && (
               <div className="note">
                 <b>Single-use invitation</b>
+                {personal && (
+                  <p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        location.hash = new URLSearchParams({ invite: code, email: destination }).toString();
+                      }}
+                    >
+                      Activate my profile
+                    </button>
+                  </p>
+                )}
                 <p>
                   <code>{code}</code>
                 </p>

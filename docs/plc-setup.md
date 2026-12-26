@@ -1,5 +1,8 @@
 # Connecting IQMRS to a PLC
 
+For the main dashboard’s training broker path, use the [MQTTS simulator guide](mqtts.md). This manual covers the separate read-only station monitor.
+
+
 The Rust rehearsal uses its own simulator. These instructions cover the separate Python counter monitor and its optional offline-edition view. Plant readings never trigger rehearsal emails.
 
 See [the current four-line station map](line-monitoring.md) for the 19 example parameter assignments. For the pilot, select one parameter at one OP and verify its denominator independently. The older offline edition uses different station labels. [Line setup](configuration.md) changes the dashboard and simulated checks. It does not configure PLC tags, update a controller or connect the separate Python reader. Counter totals already include rejects. Use measurement import for individual values.

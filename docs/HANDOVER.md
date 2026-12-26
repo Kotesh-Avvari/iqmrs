@@ -1,8 +1,14 @@
 # IQMRS project handover
 
-**Intelligent Quality Monitoring and Resolution System** helps an assembly team identify an abnormal rejection rate, reach the right people and test a corrective action. This handover covers the training prototype through version 2.3.1. It is for the next maintainer, the plant Quality lead and the team arranging a management demonstration.
+**Intelligent Quality Monitoring and Resolution System** helps an assembly team identify an abnormal rejection rate, reach the right people and test a corrective action. This handover covers the training prototype through version 2.4.0. It is for the next maintainer, the plant Quality lead and the team arranging a management demonstration.
 
 The immediate issue is sign-in. A private preview can demonstrate the whole investigation and a local email exchange. Its built-in Administrator has no email address. A named profile must be activated first. Real email for sign-in requires an approved sender on the installed service. The online team console uses a separate identity service.
+
+### 2.4 update
+
+The full Rust application adds a personal super admin setup path and optional first-owner Google enrollment. The server supports persistent Gmail OAuth or Gmail SMTP from Admin, an editable approved list, test and disconnect. Invitations, login codes, reset links and incident mail use the configured service. See [communication.md](communication.md) for one-time IT requirements. The private test relay and the existing ChatGPT team Worker remain separate. No live mailbox or site rollout is implied by this release.
+
+The selected simulator protocol is **MQTTS**. The [broker simulation](mqtts.md) is implemented for training counters. Keep HTTPS for web requests and activation links. Hardware ingestion remains a separate project.
 
 ### Why the project started
 
@@ -21,7 +27,7 @@ The project owner reported two delays. Teams spent too long diagnosing defects a
 | Developer | Sections 3, 4, 7 and 9 cover runtime, storage and files. Section 10 reproduces the checks. |
 | Quality and sponsor | Sections 8 and 11 identify release gaps and a measurable pilot. Section 12 gives the next conversation its starting brief. |
 
-**Evidence base.** The project conversation, repository `Kotesh-Avvari/iqmrs` on `main`, application commit `9c4cd94` and disposable test runs. Earlier messages and screenshots describe several releases. Follow the code for the selected environment. Use synthetic data until a plant release is authorized.
+**Evidence base.** The project conversation, the 2.4 code in `Kotesh-Avvari/iqmrs` based on `7eacf98` and disposable test runs. Earlier messages and screenshots describe several releases. Follow the code for the selected environment. Use synthetic data until a plant release is authorized.
 
 ## 1 Choose how to sign in
 
@@ -37,11 +43,11 @@ A menu containing **Administrator** identifies the Rust application. A browser w
 ### Recover access to the private preview
 
 1. Reload the preview. Select **Administrator**. Use the password from `var/admin.txt` in the IQMRS folder on the host unless the installer supplied it. The Operator file is `var/operator.txt`. Keep both private. A Gmail password will fail here.
-2. Open **Admin → People**. Invite your own training address with the required role. If your profile is already pending and the code is unavailable, choose **Resend**. Copy the private invitation code before signing out. Reissuing cancels the previous code.
+2. Open **Admin → People**. Use **Set up my administrator profile** in 2.4 or invite your own training address with the required role. If your profile is already pending and the code is unavailable, choose **Resend**. Copy the private invitation code before signing out. Reissuing cancels the previous code.
 3. Choose **Accept invitation**. Enter that email and the latest code within 24 hours. Choose a personal password of at least 12 characters. Sign out again to test **Email and password**, even when the assigned role is Administrator.
 4. Select **Email code** and request a code. In the host’s `var/inbox` open the newest matching `*-sign-in-*.eml` privately. Enter the six digits in the requesting tab within five minutes. Allow 60 seconds before resending.
 
-**Observed at handover.** The preview had one pending profile, local test mail and no Google login or mobile verification provider. The upgrade preserved the pending profile. Only its intended owner should activate it. To practise using your own email, create a separate training profile.
+**Earlier 2.3.1 preview observation.** The preview had one pending profile, local test mail and no Google login or mobile verification provider. The 2.3.1 upgrade preserved the pending profile. This observation does not establish the current state of any running preview. Only its intended owner should activate it. To practise using your own email, create a separate training profile.
 
 ## 2 Password recovery and real mail
 
@@ -57,13 +63,13 @@ Open the newest link on the same installation within **15 minutes**. On the priv
 | --- | --- |
 | Built-in password | A host administrator can rotate `IQMRS_ADMIN_PASSWORD` or `IQMRS_OPERATOR_PASSWORD` through a secret manager and restart. Neither account has a personal inbox. |
 | Email code | Activated address and server mail. The code lasts five minutes and allows five attempts. A code signs the user in. It cannot change a password. |
-| Google sign-in | Set `IQMRS_GOOGLE_CLIENT_ID` for an authorized web origin. A matching verified Gmail or Workspace account must already be active in IQMRS. |
+| Google sign-in | Set `IQMRS_GOOGLE_CLIENT_ID` for an authorized web origin. Use an activated personal account or the host-nominated first Google owner. |
 | Mobile OTP | Configure Twilio Verify. Sign in first, open **My profile** and verify the phone with its country code. Check regional rules, consent and charges. |
 
 ### Move from local capture to Gmail
 
 1. IT provides an approved shared HTTPS origin and TLS proxy. Set `IQMRS_SECURE=1` and `IQMRS_PUBLIC_URL` to that origin. Preview and loopback addresses are excluded from real recovery links.
-2. Use a dedicated Google account with two-step verification and an allowed app password. Stop the service, run `setup_gmail.py` privately, approve exact recipients and restart the regular server. If policy blocks app passwords, plan an approved server-side alternative with IT.
+2. Follow [the Gmail guide](communication.md) to connect the dedicated sender under **Admin → Gmail & demo**. Use Google OAuth or approved SMTP. The original setup helper remains for unmanaged installations.
 3. Test one consenting profile. In **Admin → People**, select **Refresh** and expand **Sign-in email history**. Check for local capture, unapproved recipient, failed submission or Gmail acceptance. Confirm receipt separately. See `docs/team.md` for details.
 
 ## 3 Access controls for maintainers
@@ -180,6 +186,7 @@ Use **Knowledge base** to retrieve the approved lesson. A later case with the sa
 | `inspections` | A record ID links a sample to a parameter ID and plan version. A measurement import retains ordered binary64 values in a BLOB. Counters alone have no original measurements. |
 | `quality_events` | Append-only sequence of time, actor, event kind and details. Connect inspection, case and validation evidence through the IDs and trace in the payload. |
 | `accounts` and `invitations` | Email identifies an account with role, active flag, password or invite hash, expiry, unique phone and subscription. The invitation row per email records the latest attempt and status. |
+| `mail_sender` | One managed row stores the revision, transport flag and encrypted sender, credential and recipients. A disconnected row prevents a legacy file from restoring access. Back up the external key separately. |
 | `access_log` and `mobile_log` | Access events store time, actor, action and account. Mobile attempts associate a job and email with channel, acceptance and time. A delivery result cannot prove receipt. |
 
 ### Follow a record back to its configuration
@@ -223,6 +230,7 @@ The private repository is `https://github.com/Kotesh-Avvari/iqmrs`. Read `README
 | --- | --- |
 | `src/main.rs` and `src/model.rs` | HTTP endpoints, cookies, transaction wrapper, timer, queue worker, simulator, classification, case transitions and validation. |
 | `src/accounts.rs` and `src/recovery.rs` | Account schema, roles, invitations, mobile and Google identity, code verification, reset issuance, password change and revocation. |
+| `src/sender.rs`, `web/Sender.tsx` and `src/mqtt.rs` | Google consent and renewal, Gmail SMTP setup, sender storage, administrator controls and the simulator’s verified TLS broker exchange. |
 | `src/mail.rs` and `demo.py` | SMTP and file delivery, recipient checks, message contents, trusted link origins and local training inbox. `setup_gmail.py` writes private sender configuration. |
 | `src/control.rs` and `src/compute.rs` | Plan validation, evidence journals, revision verification and CPU or GPU dispatch. `cuda/inspect.cu` and `cuda/inspect.ptx` contain the kernel and its executable representation. |
 | `src/lines.json` and `src/catalog.json` | Initial plan and six reference trees. Preserve IDs, catalog order and historical versions. Edits to the tree library require review and a release. |
@@ -232,7 +240,7 @@ The private repository is `https://github.com/Kotesh-Avvari/iqmrs`. Read `README
 
 ### HTTP entry points
 
-Installed clients use `/api/providers`, `/api/login`, `/api/logout` and `/api/account` for access. Read `/api/state` and `/api/revisions`. Submit `configure`, `measure` and case commands through `/api/action`. The mail export is `/api/mail/{id}`. The optional local suggestion endpoint is `/api/suggest`. The hosted service uses `/api/team` and `/api/gmail` behind the trusted gateway.
+Installed clients use `/api/providers`, `/api/login`, `/api/logout` and `/api/account` for access. Read `/api/state` and `/api/revisions`. Submit `configure`, `measure` and case commands through `/api/action`. Super admins use `/api/sender` for setup. Google returns to `/gmail/callback`. The mail export is `/api/mail/{id}`. The optional local suggestion endpoint is `/api/suggest`. The hosted service uses `/api/team` and `/api/gmail` behind the trusted gateway.
 
 ### Hosted release path
 
@@ -250,11 +258,11 @@ On Windows, extract the whole Windows x64 package and launch **Start IQMRS.cmd**
 
 | Check | Result and scope |
 | --- | --- |
-| Front end and Rust | TypeScript and Vite production build, Cargo build, six Rust tests and Clippy with warnings denied passed. Rust coverage includes link expiry, detection, routing and numeric boundaries. |
-| Browser and SMTP | Five Python scripts passed. Workflow checked ten messages. Service recovery exercised failed delivery, manual retry and restart. Account tests covered invitation, local OTP, role boundaries and demo isolation. |
+| Front end and Rust | TypeScript and Vite production build, Cargo build, eight Rust tests and Clippy with warnings denied passed. Rust coverage includes link expiry, detection, routing and numeric boundaries. |
+| Browser and SMTP | The five existing full-server browser and recovery scripts passed. Workflow checked ten messages. Service recovery exercised failed delivery, manual retry and restart. Account tests covered invitation, local OTP, role boundaries and demo isolation. |
 | Recovery and changes | The password reset test covered hidden membership, refusal, untrusted origins, single use, prior session and OTP revocation, password replacement and narrow screens. The configuration test used 90,000 readings on CPU fallback and detected altered history. |
 | Web and PLC | Sixteen Node tests and eight Python PLC tests passed. Hosted mail uses a test connector. The OPC UA tests use local fixtures. No plant endpoint or live provider was exercised. |
-| Release check | The Cloud service returned the new build. Administrator authentication, sign-out, revision integrity, one closed case and 459 inspections survived the update. The Windows build was cross-compiled. Native execution remains unverified. |
+| Release check | Upgrading a disposable 2.3.1 database preserved an active super admin, pending account, open case, filed message, line plan and all inspection and quality evidence. Version 2.4 passed the private Google, personal admin and TLS broker fixtures. The Windows build was cross-compiled. Native execution remains unverified. |
 
 ### Repeat the tests or roll back
 
@@ -289,13 +297,13 @@ Weeks 1 and 2 define comparable cases, false alarms and timing boundaries. Weeks
 | `d582ec5` and `f9f28c5` | Read-only station monitor, PLC manual and counter simulator feeding the demonstration. |
 | `f0710b8` and `eef439f` | Rust service, authenticated routing, investigation, named accounts, OTP, mobile options and browser Gmail rehearsal. |
 | `604fb44` and `92d9f08` | Four-line dashboard, hosted team access, versioned configuration, retained evidence, quality controls and optional CUDA. |
-| `9c4cd94` | Installed 2.3.1 sign-in guidance, private mail diagnostics, email recovery and regression tests. This handover follows that code commit. |
+| `9c4cd94` | Installed 2.3.1 sign-in guidance, private mail diagnostics, email recovery and regression tests. |
 
-Keep the existing workflows when upgrading. The owner wants a professional management demonstration, no-download participation where supported, a configurable line model and a reusable investigation process. Preserve both diagram and narrative guidance. Make the limits of the demo clear in the interface and training material.
+Version 2.4 adds `src/sender.rs`, `src/mqtt.rs` and `web/Sender.tsx`. The new tests are `tests/personal_admin.py`, `tests/google_server.py` and `tests/mqtts.py`. Keep the existing workflows when upgrading. The owner wants a professional management demonstration, no-download participation where supported, a configurable line model and a reusable investigation process. Preserve both diagram and narrative guidance. Make the limits of the demo clear in the interface and training material.
 
 ### Prompt to paste into the next conversation
 
-> Continue IQMRS from the private GitHub repository Kotesh-Avvari/iqmrs on main. Read docs/HANDOVER.md, README.md, docs/team.md, docs/architecture.md and docs/qms.md. Check git status and recent commits before editing. The handover describes application commit 9c4cd94. Preserve any newer work and the original offline demonstration.
+> Continue IQMRS from the private GitHub repository Kotesh-Avvari/iqmrs. Check the `iqmrs-2.4` branch if the upgrade has not yet reached main. Read docs/HANDOVER.md, README.md, docs/team.md, docs/architecture.md and docs/qms.md. Check git status and recent commits before editing. The 2.4 application adds server Gmail and MQTTS. Read docs/communication.md and docs/mqtts.md and verify the deployed revision. Preserve any newer work and the original offline demonstration.
 >
 > My immediate concern is reliable access before a manufacturing quality demo. Check which deployment I am using. The private Rust preview uses a local SMTP inbox. The hosted team console uses ChatGPT identity. Prove account activation, email OTP, password reset and operator restrictions with synthetic accounts. Identify any real sender, approved address and HTTPS setup still missing. Do not collect passwords in chat or send a real message without authorization.
 >

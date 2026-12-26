@@ -3,7 +3,9 @@ mod compute;
 mod control;
 mod mail;
 mod model;
+mod mqtt;
 mod recovery;
+mod sender;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Json, Router,
@@ -31,7 +33,7 @@ type Resp = Result<Response, ErrResp>;
 struct App {
     db: Mutex<Connection>,
     auth: Mutex<Auth>,
-    config: Config,
+    config: std::sync::RwLock<Config>,
     passwords: [String; 2],
 }
 #[derive(Default)]
@@ -42,6 +44,7 @@ struct Auth {
     tries: Vec<i64>,
     recoveries: HashMap<String, recovery::Ticket>,
     email_requests: Vec<i64>,
+    grants: HashMap<String, sender::Grant>,
 }
 const DB_ERROR: ErrResp = (
     StatusCode::INTERNAL_SERVER_ERROR,
@@ -67,6 +70,9 @@ fn check(h: &HeaderMap) -> Result<(), ErrResp> {
     }
 }
 impl App {
+    fn mail(&self) -> Config {
+        self.config.read().unwrap().clone()
+    }
     fn role(&self, h: &HeaderMap) -> Result<bool, ErrResp> {
         Ok(self.person(h)?.admin())
     }
@@ -120,14 +126,16 @@ async fn logout(State(app): State<Shared>, h: HeaderMap) -> Resp {
 async fn snapshot(State(app): State<Shared>, h: HeaderMap) -> Resp {
     let user = app.person(&h)?;
     let admin = user.admin();
+    let config = app.mail();
     app.update(|p| {
         let mut value = json!({
             "user":{"email":user.email,"role":user.role},"plant": p, "modes": &*MODES, "admin": admin,
-            "now": now(), "delay": app.config.delay(false),
-            "sandbox": app.config.mode(&Default::default())
+            "now": now(), "delay": config.delay(false),
+            "mqtt": mqtt::available(),
+            "sandbox": config.mode(&Default::default())
         });
         if admin {
-            value["sender"] = json!(app.config.sender());
+            value["sender"] = json!(config.sender());
         } else {
             value["plant"]["audit"] = json!([]);
             for j in value["plant"]["jobs"].as_array_mut().unwrap() {
@@ -147,7 +155,18 @@ async fn snapshot(State(app): State<Shared>, h: HeaderMap) -> Resp {
 async fn action(State(app): State<Shared>, h: HeaderMap, Json(cmd): Json<Value>) -> Resp {
     let actor = app.person(&h)?;
     let admin = actor.admin();
-    tokio::task::spawn_blocking(move || {
+    let mqtt = cmd["op"] == "start" && cmd["mqtt"] == true;
+    if mqtt && !admin {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Only administrators can publish simulator data.",
+        ));
+    }
+    if mqtt && !mqtt::available() {
+        return Err(invalid("Configure the MQTTS broker on this server first."));
+    }
+    let source = app.clone();
+    let (response,run_id)=tokio::task::spawn_blocking(move || {
         let measured=if cmd["op"]=="measure" {
             let i=cmd["station"].as_u64().ok_or_else(||invalid("Select a parameter."))? as usize;
             let p=app.update(|state|{
@@ -164,7 +183,7 @@ async fn action(State(app): State<Shared>, h: HeaderMap, Json(cmd): Json<Value>)
             if cmd["op"] == "configure" && !admin {
                 return Err((StatusCode::FORBIDDEN, "Administrator required."));
             }
-            let out = p.apply_checked(&cmd, admin, &app.config, measured).map_err(invalid)?;
+            let out = p.apply_checked(&cmd, admin, &app.mail(), measured).map_err(invalid)?;
             if cmd["op"] == "configure" {
                 let reason = model::field(&cmd, "reason").map_err(invalid)?;
                 if !(5..=500).contains(&reason.len()) {
@@ -174,9 +193,15 @@ async fn action(State(app): State<Shared>, h: HeaderMap, Json(cmd): Json<Value>)
             }
             let records:Vec<_>=p.pending.iter().map(|(_,s,_)|&s.record).collect();
             p.events.push(json!({"kind":cmd["op"],"station":cmd["station"],"records":records,"result":out,"version":p.plan.version}));
-            Ok((Json(out).into_response(),true))
+            let run_id=p.run.as_ref().and_then(|r|r.mqtt.clone()).filter(|_|mqtt);
+            if let Some(id)=&run_id {p.events.push(json!({"kind":"MQTTS start","run":id,"station":cmd["station"]}));}
+            Ok(((Json(out).into_response(),run_id),true))
         })
-    }).await.map_err(|_|DB_ERROR)?
+    }).await.map_err(|_|DB_ERROR)??;
+    if let Some(id) = run_id {
+        tokio::spawn(mqtt::simulate(source, id));
+    }
+    Ok(response)
 }
 async fn revisions(State(app): State<Shared>, h: HeaderMap) -> Resp {
     if !app.role(&h)? {
@@ -194,7 +219,7 @@ async fn eml(State(app): State<Shared>, h: HeaderMap, Path(id): Path<usize>) -> 
             .jobs
             .get(id)
             .ok_or(invalid("Unknown message."))?
-            .message(&app.config)
+            .message(&app.mail())
             .map_err(invalid)?;
         Ok((
             (
@@ -233,7 +258,7 @@ async fn worker(app: Shared) {
                     accounts::mobile(mobile, event).await;
                 });
             }
-            let result = tokio::task::spawn_blocking(move || job.send(&context.config))
+            let result = tokio::task::spawn_blocking(move || job.send(&context.mail()))
                 .await
                 .unwrap_or(Err("Worker interrupted."));
             if app
@@ -311,10 +336,11 @@ async fn main() {
     .unwrap();
     accounts::initialize(&db);
     control::schema(&db).unwrap();
+    let config = sender::restore(&db);
     let app = Arc::new(App {
         db: Mutex::new(db),
         auth: Mutex::new(Auth::default()),
-        config: Config::load(),
+        config: std::sync::RwLock::new(config),
         passwords: [password("operator"), password("admin")],
     });
     app.transaction("Migration", |p, db| {
@@ -350,7 +376,7 @@ async fn main() {
     let clock = app.clone();
     tokio::spawn(async move {
         loop {
-            if clock.update(|p| Ok(((), p.tick(&clock.config)))).is_err() {
+            if clock.update(|p| Ok(((), p.tick(&clock.mail())))).is_err() {
                 eprintln!("Timer database error.")
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -362,6 +388,11 @@ async fn main() {
         .route(
             "/api/account",
             post(accounts::account).get(accounts::people),
+        )
+        .route("/api/sender", get(sender::status).post(sender::change))
+        .route_service(
+            "/gmail/callback",
+            tower_http::services::ServeFile::new("dist/index.html"),
         )
         .route("/api/suggest", post(accounts::suggest))
         .route("/api/providers", get(accounts::providers))
@@ -378,7 +409,15 @@ async fn main() {
         .layer(DefaultBodyLimit::max(32768))
         .layer(SetResponseHeaderLayer::overriding(
             header::REFERRER_POLICY,
-            header::HeaderValue::from_static("no-referrer"),
+            // Google Identity Services checks the embedding origin. Never disclose a
+            // callback path, query string or fragment to another request.
+            header::HeaderValue::from_static(
+                if std::env::var_os("IQMRS_GOOGLE_CLIENT_ID").is_some() {
+                    "strict-origin"
+                } else {
+                    "no-referrer"
+                },
+            ),
         ))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

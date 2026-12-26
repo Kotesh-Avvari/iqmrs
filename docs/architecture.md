@@ -1,4 +1,4 @@
-# IQMRS 2.3.1 architecture and data model
+# IQMRS 2.4.0 architecture and data model
 
 The existing React and TypeScript clients share an editor, validation rules, charts and failure-tree views. The installed Axum service owns plant state in SQLite. The signed-in Worker uses a separate D1 database. The public rehearsal uses a browser session and the supplied four-line layout. No configuration synchronizes between these environments.
 
@@ -45,3 +45,11 @@ The installed architecture still serializes a plant snapshot. Database size, ret
 `src/recovery.rs` processes email challenge and forgot requests outside the immediate HTTP response. It selects only enabled, activated accounts, enforces approved Gmail destinations, stores a short-lived digest and removes the challenge on failed submission. The browser reads reset tokens from the URL fragment and removes that fragment. Reset completion verifies the token, expiry and current credential under the authentication lock, updates the password and appends the access event in one SQLite transaction, then revokes that account's sessions, challenges and reset links. Server restarts clear runtime authentication state. This release adds no password recovery table.
 
 `IQMRS_PUBLIC_URL` supplies the real link origin. Request headers cannot choose it. Only a loopback test sender uses `IQMRS_TRAINING_URL`. The supplied relay defaults to the local service address or derives the Cloud rehearsal origin from the trusted launcher's preview host. Live credentials and user data stay out of source. See the [handover](HANDOVER.md) for open validation work.
+
+## Sender lifecycle and MQTTS in 2.4
+
+`src/sender.rs` exposes authenticated `GET` and `POST /api/sender`. Only a super admin can view or change settings. The server builds a fixed public callback, binds a ten-minute one-use authorization to the login session and current configuration revision, and checks the verified sender before replacement. The browser clears callback query parameters. The user can alternatively authorize Gmail SMTP. Sign-in and sending are separate permissions. `IQMRS_OWNER_EMAIL` is a host-only opt-in for a first verified Google owner. The provisioning transaction cannot overwrite an existing account.
+
+SQLite table `mail_sender` has one row with ID 1, revision, OAuth flag and an AES-256-GCM encrypted blob containing the sender, approved list and refresh credential or app password. The blob has a fresh nonce and binds the revision and transport. The key comes from the server secret store. A null blob marks a disconnected sender. With no row, legacy Gmail configuration remains supported. Sender and recipient changes are committed alongside append-only `access_log` events. On startup, a missing key, OAuth settings or invalid authenticated ciphertext locks a managed sender. No raw credential is returned by the API. The server refreshes Google access per submission. An interrupted request can have uncertain provider status. Verify Sent before retrying.
+
+`src/mqtt.rs` implements the optional simulator transport. The run's optional `mqtt` and `problem` fields default to null for older snapshots. A unique topic, QoS 1 subscription and exact payload match gate each counter step. The single transaction records the echo event and any resulting inspection, incident and delivery job. The local clock handles escalation in both modes. See [deployment](communication.md) and [broker settings](mqtts.md).
